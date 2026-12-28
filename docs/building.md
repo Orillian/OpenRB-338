@@ -701,7 +701,7 @@ Actions are pinned to a commit SHA (the version in a comment). No workflow uses 
     so formatting needs a nightly; this one is pinned and installed with
     `rustup toolchain install nightly-2026-10-18 --profile minimal --component rustfmt`.
     Build, clippy and tests use the stable toolchain pinned in `rust-toolchain.toml`.
-  - `test` on `ubuntu-latest`, `windows-latest` and `macos-latest`:
+  - `test` on `ubuntu-latest`, `windows-latest` and `macos-15-intel` ("The macOS runners"):
     `cargo clippy --workspace --all-targets --locked -- -D warnings` and
     `cargo test --workspace --locked --no-fail-fast` (one run shows every failure). Some tests
     run `tools/*.py` with Python 3 (every runner has it): `ORB_PYTHON` if set, else the first of
@@ -718,7 +718,7 @@ Actions are pinned to a commit SHA (the version in a comment). No workflow uses 
     alone and runs `orb render` on a committed song. This is what keeps `orb` free of the
     audio libraries (the `orb play` tests there use a stub `orb-play`; the real one is built and
     tested by the `test` jobs).
-  - `plugin validators` (task-204) on `ubuntu-22.04` and `macos-latest`: bundles the plugin and
+  - `plugin validators` (task-204) on `ubuntu-22.04` and `macos-15-intel`: bundles the plugin and
     runs `scripts/validate-plugin.sh` (pluginval) and `scripts/test-pkg-scripts.sh` (the macOS
     plugin installer's preinstall script; see "The plugin").
   - `wasm32 build and wasm-vs-native renders` (task-169) on `ubuntu-latest`: `cargo build
@@ -729,19 +729,22 @@ Actions are pinned to a commit SHA (the version in a comment). No workflow uses 
   - `prepare` computes one `SOURCE_DATE_EPOCH` and one `ORB_BUILD_BRANCH` (`scripts/release-env.sh`)
     so all packages agree. On a tag the build time is the tag's and a tag that is not
     `v<YYYY.MMDD.HHMM>` fails here, which skips every other job.
-  - `package`, one job per target, each on a native runner: `ubuntu-22.04` (x86_64) and
-    `ubuntu-22.04-arm` (aarch64) for Linux (the oldest LTS image: glibc 2.35); `windows-latest`
-    and `windows-11-arm`; `macos-15-intel` (amd64) and `macos-15` (arm64). Each runs
+  - `package`, one job per target, each on a native runner except `aarch64-apple-darwin`:
+    `ubuntu-22.04` (x86_64) and `ubuntu-22.04-arm` (aarch64) for Linux (the oldest LTS image:
+    glibc 2.35); `windows-latest` and `windows-11-arm`; `macos-15-intel` for both macOS targets
+    (arm64 is cross-built there, "The macOS runners"). Each runs
     `scripts/package.sh <target>` and uploads the package (`package-<target>`) and the binaries
-    (`bin-<target>`, one day) as workflow artifacts, and the plugin bundles
-    (`plugins-<target>`, one day; the package holds them too, task-204).
-  - The runner images change: GitHub retires old ones (macos-13 is gone, which is why amd64
-    macOS uses `macos-15-intel`). Fix a label here when a run reports one as missing.
+    (`bin-<target>`, 7 days) as workflow artifacts, and the plugin bundles
+    (`plugins-<target>`, 7 days; the package holds them too, task-204). The 7 days are for
+    "Re-run failed jobs" days later: the later jobs download these two, and with one day they
+    failed with "Artifact not found" (run 51543422169, re-run after 4 days).
+  - The runner images change: GitHub retires old ones (macos-13 is gone, which is why the
+    Intel label is `macos-15-intel`). Fix a label here when a run reports one as missing.
   - The Windows arm64 job installs rustup if the image has none. The Windows x86_64 job
     installs LLVM (`scripts/install-llvm-windows.sh`) before the build: the package has ASIO.
-  - `dmg` (task-110, task-136), one job per macOS target after the package jobs, on the runner
-    of its target (`macos-15-intel`, `macos-15`; not one runner for both, so each job needs only
-    its own `bin-<target>` and the target's own tools check the image): downloads that
+  - `dmg` (task-110, task-136), one job per macOS target after the package jobs, both on
+    `macos-15-intel` (not one job for both, so each needs only its own `bin-<target>`; the
+    scripts inspect and sign the binaries and never run them): downloads that
     `bin-<target>` and `plugins-<target>` artifacts (the bundles go into the plugin pkg,
     task-204, task-238), runs `SKIP_BUILD=1 scripts/package-dmg.sh <target>` and uploads the
     artifact `dmg-<target>` (`OpenRB-338-<YYYY.MMDD.HHMM>-<target>.dmg`), then runs
@@ -766,6 +769,29 @@ Actions are pinned to a commit SHA (the version in a comment). No workflow uses 
   - `release` (task-113), "draft release", only on a tag, after all the jobs above: see "Cutting a
     release" below. It is the one job with `contents: write`; the workflow's own permission is
     `contents: read`.
+
+**The macOS runners (task-391).** No job uses a hosted arm64 Mac: all the macOS jobs of
+`ci.yml` and `release.yml` run on `macos-15-intel`. Why: since November 2026 GitHub has too few
+hosted arm64 macOS machines ("The job was not acquired by Runner of type hosted even after
+multiple attempts": `macos-latest` and `macos-15` jobs were cancelled after 15 minutes with no
+step run, which failed CI runs and skipped every DMG, installer and AppImage job of a release).
+The Intel machines were available throughout. A self-hosted runner was rejected (decided by the
+user on 2026-12-28): the repository is public, so a fork's pull request could run code on it.
+
+- **The arm64 release build** runs the same `scripts/package.sh`, `package-dmg.sh` and
+  `package-pkg.sh` with `--target aarch64-apple-darwin` on an x86_64 host. The bundler
+  (`xtask`) and `ui-art` are host tools and run as x86_64; nothing runs an arm64 binary. Apple's
+  linker adds the ad-hoc signature to the arm64 binaries (arm64 macOS refuses unsigned code), and
+  the bundler and `macos-app.sh` sign the bundles. The image's default Xcode is 16.4, the same as
+  on the arm64 image (actions/runner-images, image 20261215).
+- **What CI no longer covers:** clippy, the tests and pluginval on arm64 macOS, and so the
+  arm64 paths of the code and its dependencies under macOS (Linux arm64 and Windows arm64 are
+  built by the release run, not tested). Before a merge the supervisor runs the full
+  `cargo test --workspace` and clippy on an Apple Silicon Mac; that is the only arm64 macOS test
+  a change gets.
+- **To go back** when arm64 machines are reliably available: in `release.yml` set the `os` of the
+  two `aarch64-apple-darwin` entries (`package` and `dmg`) to `macos-15`, and in `ci.yml` the two
+  `macos-15-intel` matrix entries to `macos-latest` (the job names follow the label).
 
 Validation before merge: `actionlint .github/workflows/*.yml` and `shellcheck scripts/*.sh`
 (both from Homebrew). `act` was not used: it cannot run the macOS and Windows runners.
@@ -1515,7 +1541,7 @@ a downloaded release asset pinned by version and SHA-256:
 - pluginval 1.0.4 at strictness level 5, no GUI tests, on the `.vst3` (it runs VST3 plugins; it
   is used instead of Steinberg's validator, which has to be built from the SDK with CMake).
 It runs on macOS and Linux x86_64 (xvfb for pluginval there). `ci.yml`'s job `plugin validators`
-runs it on `ubuntu-22.04` and `macos-latest` on every push and pull request that is not
+runs it on `ubuntu-22.04` and `macos-15-intel` on every push and pull request that is not
 docs-only, and fails on a validator error. The Windows bundles are not validated (pluginval has no
 script here; run `pluginval.exe --validate` by hand). clap-validator was dropped with
 the CLAP format (task-278).

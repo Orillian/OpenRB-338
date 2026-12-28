@@ -54,12 +54,13 @@ jobs:
       - run: cargo +nightly-2026-10-18 fmt --all --check
 
   test:
+    # macOS is an Intel runner: GitHub has too few arm64 ones (task-391, docs/building.md).
     name: clippy and test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # the workspace builds orb-play, orb-ui and orb-plugin, which link cpal
@@ -113,7 +114,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest]
+        os: [ubuntu-22.04, macos-15-intel]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the ALSA headers (cpal) and xvfb (pluginval)

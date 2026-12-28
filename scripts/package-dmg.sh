@@ -8,8 +8,11 @@
 #
 #   scripts/package-dmg.sh aarch64-apple-darwin|x86_64-apple-darwin
 #
+# The image is written as partial-<name> and renamed at the end, so a failed run leaves no file
+# under the image's name. Images of other versions in the folder are kept.
+#
 # Builds the target with scripts/build.sh first (on a Mac only); SKIP_BUILD=1 uses the binaries
-# already in dist/<target>/bin/ (release.yml downloads them from the macOS package job). The
+# already in dist/<target>/bin/ (release.yml does, after scripts/package.sh, in its macos job). The
 # CLI sits in the bundle, at OpenRB-338.app/Contents/MacOS/orb (orb-play next to it): dragging the app to
 # Applications installs both, the bundle's ad-hoc seal covers both (orb is signed first), and `orb`
 # goes on PATH with one `ln -s` (README.txt). A second file next to the app would be left
@@ -28,6 +31,11 @@ esac
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}
 version=$("$root/scripts/version.sh")
 out=$dist/$target
+dmg=$out/OpenRB-338-$version-$target.dmg
+# the name must end in .dmg: hdiutil appends it otherwise
+partial=$out/partial-OpenRB-338-$version-$target.dmg
+# an image of this version from an earlier run must not survive a failed one
+rm -f "$dmg" "$partial"
 
 if [ -z "${SKIP_BUILD:-}" ]; then
     "$root/scripts/build.sh" "$target"
@@ -78,17 +86,16 @@ it from orb's own folder, through the link too). To use it from a terminal:
 Licensed under the GNU General Public License, version 3 only (GPL-3.0-only; see LICENSE).
 EOF
 
-dmg=$out/OpenRB-338-$version-$target.dmg
-rm -f "$dmg"
 # the same fixed times as the bundle (macos-app.sh)
 stamp=$(TZ=UTC date -r "${SOURCE_DATE_EPOCH:-$(date +%s)}" +%Y%m%d%H%M.%S)
 find "$stage" -exec touch -h -t "$stamp" {} +
 # hdiutil sometimes reports "Resource busy" right after the files were written; retry.
 for attempt in 1 2 3; do
     hdiutil create -quiet -volname "OpenRB-338" -srcfolder "$stage" -fs HFS+ \
-        -format UDZO -ov "$dmg" && break
+        -format UDZO -ov "$partial" && break
     [ "$attempt" -lt 3 ] || { echo "hdiutil create failed" >&2; exit 1; }
     sleep 5
 done
 rm -rf "$stage"
+mv "$partial" "$dmg"
 ls -l "$dmg"

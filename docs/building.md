@@ -40,9 +40,9 @@ codegen-units = 1
 strip = true
 ```
 
-`scripts/build.sh` (so `package.sh`, `build-all.sh`, `package-dmg.sh`, the Docker path and every
-package job of `release.yml`) builds with `--profile dist` and takes the binaries from
-`target/<target>/dist/`. `cargo build --release` and `scripts/macos-dev-app.sh` are unchanged
+`scripts/build.sh` (so `package.sh`, `build-all.sh`, `package-dmg.sh`, the Docker path and the
+`package` and `macos` jobs of `release.yml`) builds with `--profile dist` and takes the binaries
+from `target/<target>/dist/`. `cargo build --release` and `scripts/macos-dev-app.sh` are unchanged
 (`macos-app.sh` renders the icon with a release `ui-art`, which is not shipped). A dist build
 takes minutes more than a release build (about 1.5 to 3 minutes per target here). Nothing reads
 `PROFILE` (`crates/orb-ui/build.rs` uses `OUT_DIR` and the version variables only), so the profile
@@ -729,30 +729,42 @@ Actions are pinned to a commit SHA (the version in a comment). No workflow uses 
   - `prepare` computes one `SOURCE_DATE_EPOCH` and one `ORB_BUILD_BRANCH` (`scripts/release-env.sh`)
     so all packages agree. On a tag the build time is the tag's and a tag that is not
     `v<YYYY.MMDD.HHMM>` fails here, which skips every other job.
-  - `package`, one job per target, each on a native runner except `aarch64-apple-darwin`:
+  - `package`, one job per Linux and Windows target, each on a native runner:
     `ubuntu-22.04` (x86_64) and `ubuntu-22.04-arm` (aarch64) for Linux (the oldest LTS image:
-    glibc 2.35); `windows-latest` and `windows-11-arm`; `macos-15-intel` for both macOS targets
-    (arm64 is cross-built there, "The macOS runners"). Each runs
+    glibc 2.35); `windows-latest` and `windows-11-arm`. Each runs
     `scripts/package.sh <target>` and uploads the package (`package-<target>`) and the binaries
     (`bin-<target>`, 7 days) as workflow artifacts, and the plugin bundles
     (`plugins-<target>`, 7 days; the package holds them too, task-204). The 7 days are for
     "Re-run failed jobs" days later: the later jobs download these two, and with one day they
     failed with "Artifact not found" (run 51543422169, re-run after 4 days).
+  - `macos` (task-392), one job on one `macos-15-intel` machine for both macOS targets, x86_64
+    first, then aarch64 ("The macOS runners"; a release needs one hosted Mac, not four). For
+    each target, in one checkout and one target folder, one shell loop runs
+    `scripts/package.sh <target>`, `SKIP_BUILD=1 scripts/package-dmg.sh <target>` (task-110,
+    task-136) and `scripts/package-pkg.sh <target>` (task-238), then the job uploads
+    `package-<target>` (`.tar.gz`), `dmg-<target>`
+    (`OpenRB-338-<YYYY.MMDD.HHMM>-<target>.dmg`) and `pkg-<target>`
+    (`OpenRB-338-Plugins-<YYYY.MMDD.HHMM>-<target>.pkg`). The scripts inspect and sign the
+    binaries and never run them. It uploads no `bin-` or `plugins-` artifact: no other job needs
+    them. It takes the `prepare` build time, so the app's version string is the packages'.
+    - A target that fails does not stop the other: the loop goes on, the build step fails at its
+      end, and the upload steps still run (`if: !cancelled()`, unless the build step was never
+      reached). A file that was not made fails its upload step (`if-no-files-found: error`); the
+      others are uploaded. The three scripts write each file as `partial-<name>` and rename it on
+      success, so a writer that fails part way leaves nothing the uploads match. The job is red,
+      so there is no draft release. A job that is cancelled
+      or reaches its `timeout-minutes` (90) uploads nothing.
+    - "Re-run failed jobs" runs `macos` and then `release`; the Linux and Windows artifacts are
+      taken from the first attempt. The uploads have `overwrite: true`: `upload-artifact`
+      refuses a second artifact of one name, and the first attempt may have uploaded some.
   - The runner images change: GitHub retires old ones (macos-13 is gone, which is why the
     Intel label is `macos-15-intel`). Fix a label here when a run reports one as missing.
   - The Windows arm64 job installs rustup if the image has none. The Windows x86_64 job
     installs LLVM (`scripts/install-llvm-windows.sh`) before the build: the package has ASIO.
-  - `dmg` (task-110, task-136), one job per macOS target after the package jobs, both on
-    `macos-15-intel` (not one job for both, so each needs only its own `bin-<target>`; the
-    scripts inspect and sign the binaries and never run them): downloads that
-    `bin-<target>` and `plugins-<target>` artifacts (the bundles go into the plugin pkg,
-    task-204, task-238), runs `SKIP_BUILD=1 scripts/package-dmg.sh <target>` and uploads the
-    artifact `dmg-<target>` (`OpenRB-338-<YYYY.MMDD.HHMM>-<target>.dmg`), then runs
-    `scripts/package-pkg.sh <target>` and uploads `pkg-<target>`
-    (`OpenRB-338-Plugins-<YYYY.MMDD.HHMM>-<target>.pkg`, task-238). It reuses the package
-    build and the `prepare` build time, so the app's version string is theirs.
-  - `installer` (task-111), one job per Windows architecture on `ubuntu-latest` after the package
-    jobs: installs NSIS (`apt-get install nsis`), downloads `bin-x86_64-pc-windows-msvc` or
+  - `installer` (task-111), one job per Windows architecture on `ubuntu-latest` after the
+    `package` jobs (it and `appimage` need only `prepare` and `package`, not `macos`, so both
+    build when no Mac is free; each waits for all four `package` jobs, Linux and Windows, as one
+    matrix): installs NSIS (`apt-get install nsis`), downloads `bin-x86_64-pc-windows-msvc` or
     `bin-aarch64-pc-windows-msvc` and the matching `plugins-<target>` (the optional plugin
     components, task-237), runs `SKIP_BUILD=1 scripts/package-installer.sh <target>` and
     uploads the artifact `installer-x64` or `installer-arm64`
@@ -760,7 +772,7 @@ Actions are pinned to a commit SHA (the version in a comment). No workflow uses 
     Rust, and takes the `prepare` build time, so the installer's version is the exe's. Not run
     yet: only `actionlint` and a local run of the same script checked it (see "The CI job and
     old NSIS" below; the first release run is the check, task for it is separate).
-  - `appimage` (task-112), one job per Linux architecture after the package jobs, on
+  - `appimage` (task-112), one job per Linux architecture after the `package` jobs, on
     `ubuntu-22.04` (x86_64) and `ubuntu-22.04-arm` (aarch64): downloads `bin-<target>`, runs
     `SKIP_BUILD=1 scripts/package-appimage.sh <target>`, then `scripts/appimage-smoke.sh` on the
     result (a stock `ubuntu:22.04` container), and uploads the artifact `appimage-x86_64` or
@@ -770,12 +782,15 @@ Actions are pinned to a commit SHA (the version in a comment). No workflow uses 
     release" below. It is the one job with `contents: write`; the workflow's own permission is
     `contents: read`.
 
-**The macOS runners (task-391).** No job uses a hosted arm64 Mac: all the macOS jobs of
-`ci.yml` and `release.yml` run on `macos-15-intel`. Why: since November 2026 GitHub has too few
+**The macOS runners (task-391, task-392).** No job uses a hosted arm64 Mac: all the macOS jobs of
+`ci.yml` and `release.yml` run on `macos-15-intel`, and a release run has only one, `macos`.
+Why: since November 2026 GitHub has too few
 hosted arm64 macOS machines ("The job was not acquired by Runner of type hosted even after
 multiple attempts": `macos-latest` and `macos-15` jobs were cancelled after 15 minutes with no
 step run, which failed CI runs and skipped every DMG, installer and AppImage job of a release).
-The Intel machines were available throughout. A self-hosted runner was rejected (decided by the
+The Intel machines were available in November; on 2026-12-28 they were short too (release run
+52328465576: a `package` job cancelled after 15 minutes with no step run, others waiting 5 to 10
+minutes), hence one macOS job per release. A self-hosted runner was rejected (decided by the
 user on 2026-12-28): the repository is public, so a fork's pull request could run code on it.
 
 - **The arm64 release build** runs the same `scripts/package.sh`, `package-dmg.sh` and
@@ -789,8 +804,13 @@ user on 2026-12-28): the repository is public, so a fork's pull request could ru
   built by the release run, not tested). Before a merge the supervisor runs the full
   `cargo test --workspace` and clippy on an Apple Silicon Mac; that is the only arm64 macOS test
   a change gets.
-- **To go back** when arm64 machines are reliably available: in `release.yml` set the `os` of the
-  two `aarch64-apple-darwin` entries (`package` and `dmg`) to `macos-15`, and in `ci.yml` the two
+- **Disk and cache.** The `macos` job's target folder holds both targets: 2.5 GB after a run
+  of its steps (1.1 GB per target; measured under Rosetta, task-392), well under the 14 GB of
+  free disk that GitHub guarantees. Both are cached under one `Swatinem/rust-cache` key,
+  `macos`; the two caches of one target each that it replaces were about 440 MB each, against
+  GitHub's limit of 10 GB for the repository.
+- **To go back** when arm64 machines are reliably available: in `release.yml` set `runs-on` of
+  `macos` to `macos-15` (x86_64 is then the cross-built one), and in `ci.yml` the two
   `macos-15-intel` matrix entries to `macos-latest` (the job names follow the label).
 
 Validation before merge: `actionlint .github/workflows/*.yml` and `shellcheck scripts/*.sh`
@@ -819,7 +839,7 @@ git push origin v2026.1028.1930
 - The push starts `release.yml`. `prepare` checks the tag against
   `^v[0-9]{4}\.[0-9]{4}\.[0-9]{4}$` (and that the date exists); another tag (`v1`, `vfoo`) fails
   there with a message, the other jobs are skipped and no release is created.
-- When `package`, `dmg`, `installer` and `appimage` all pass, the `release` job:
+- When `package`, `macos`, `installer` and `appimage` all pass, the `release` job:
   1. downloads `package-*`, `dmg-*`, `pkg-*`, `installer-*` and `appimage-*`;
   2. `scripts/release-assets.sh` checks that exactly the 14 files of a release are there (four
      `.tar.gz`, two `.zip`, the two `.dmg`, the two plugin `.pkg`, the two `-setup.exe`, the two
@@ -930,9 +950,9 @@ Activity Monitor has no icon file to show; the app has `bundleID="net.emphased.o
 its `.app` as `bundle path` and its `Version` (the build time), which is where Activity Monitor and the Dock
 read the name and the icon.
 
-In CI the `dmg` job of `release.yml` runs `SKIP_BUILD=1 scripts/package-dmg.sh <target>` over the
-`bin-<target>` artifact of each macOS target, so the app carries the same version string as the `.tar.gz`
-packages.
+In CI the `macos` job of `release.yml` runs `SKIP_BUILD=1 scripts/package-dmg.sh <target>` over
+the binaries `package.sh` just built for each macOS target, so the app carries the same version
+string as the `.tar.gz` packages.
 
 ## The Windows installer (task-111)
 
@@ -1001,7 +1021,7 @@ else in a CLAP folder is touched, and a file a host holds open is reported in th
 options `/CLAP=` and `/CLAPDIR=` are ignored. Checked by building the installer with
 `makensis -WX` (the `installer` job of `release.yml` does it on every release); the install
 itself is not run here. The installer job
-gets the bundles from the `plugins-<target>` artifact (the package job uploads it for `dmg` too)
+gets the bundles from the `plugins-<target>` artifact of the Windows package job
 into `dist/<target>/plugins`, which `package-installer.sh` stages; the listing (`7zz l`) shows
 `$_0_/OpenRB-338.vst3/Contents/<x86_64|arm64>-win/...` (NSIS names the output folders by the
 variable that holds them).
@@ -1457,9 +1477,9 @@ there is no Developer ID signing or notarization.
 is not given them; `scripts/package-pkg.sh` packs them into
 `OpenRB-338-Plugins-<version>-<target>.pkg`, a release asset of its own (task-238; below). It
 checks the signature (`codesign --verify --strict`) and that the library has the target's
-architecture only. In `release.yml` the package jobs upload `plugins-<target>` (one day) for the
-`dmg` jobs, and for the Windows `installer` jobs, whose optional components copy the bundles to
-the machine-wide plugin folders ("The Windows installer").
+architecture only. In `release.yml` the `macos` job runs it on the bundles it just built, and the
+`package` jobs upload `plugins-<target>` (7 days) for the Windows `installer` jobs, whose optional
+components copy the bundles to the machine-wide plugin folders ("The Windows installer").
 `scripts/build-all.sh` needs no change: it calls `package.sh`, so a skipped target skips its
 plugin too. Built and checked on this Mac (aarch64-apple-darwin) only; the other five are the
 same code path, run first by the release workflow.
@@ -1486,7 +1506,7 @@ a fresh Mac and a drop did not work. Now `scripts/package-pkg.sh TARGET` builds
 which ship with the Xcode command line tools, so the macOS jobs need nothing more) from
 `dist/<target>/plugins/`. The pkg is a release asset of its own, not part of the `.dmg` (the
 user's decision, 2026-11-17: the image holds only the app, the `Applications` link, `LICENSE`
-and `README.txt`, which names the pkg). The `dmg` job of `release.yml` runs the script after
+and `README.txt`, which names the pkg). The `macos` job of `release.yml` runs the script after
 `package-dmg.sh` and uploads `pkg-<target>`; `release-assets.sh` requires both pkgs. No icon
 layout: none was ever made, see task-215.
 - The Installer's welcome page (`productbuild --resources`, `welcome.txt`) carries what the
@@ -1558,7 +1578,9 @@ Nothing is signed or notarized (decided 2026-10-28). Expect:
   Control-click > Open bypass for unnotarized apps); on macOS 14 and older, right-click > Open >
   Open once works. Binaries built on the Mac itself and `curl`ed files are not quarantined.
   Apple silicon also requires a signature to run any binary: the linker adds an ad-hoc one to
-  what cargo builds, which is enough locally and in the archive. The quarantine of a downloaded
+  the arm64 binaries cargo builds, which is enough locally and in the archive. It adds none for
+  x86_64, so `orb`, `orb-play` and `OpenRB-338` of the x86_64 `.tar.gz` are unsigned (Intel Macs
+  do not require a signature). The quarantine of a downloaded
   `.dmg` applies to the app copied out of it (the `README.txt` in the image says the same).
   These Gatekeeper paths were not tried here (no download, and this Mac is not on 15 for a
   quarantined app); only the local launch from the mounted image was.

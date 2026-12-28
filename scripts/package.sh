@@ -6,6 +6,9 @@
 #
 #   scripts/package.sh TARGET
 #
+# The archive is written as partial-<name> and renamed at the end, so a failed run leaves no file
+# under the package's name. Archives of other versions in the folder are kept.
+#
 # SKIP_BUILD=1 packs the binaries already in dist/<target>/bin/. The installers and bundles
 # of task-110 (dmg), task-111 (Windows installer) and task-112 (AppImage) start from the same
 # dist/<target>/bin/ and the same version (`scripts/version.sh`).
@@ -18,6 +21,8 @@ dist=${DIST:-$root/dist}
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}
 version=$("$root/scripts/version.sh")
 name=OpenRB-338-$version-$target
+# an archive of this version from an earlier run must not survive a failed one
+rm -f "$dist/$target/"{,partial-}"$name".{tar.gz,zip}
 
 [ -n "${SKIP_BUILD:-}" ] || "$root/scripts/build.sh" "$target"
 
@@ -182,11 +187,11 @@ epoch=${SOURCE_DATE_EPOCH:-$(date +%s)}
 case $target in
     *-windows-*)
         archive=$dist/$target/$name.zip
-        rm -f "$archive"
+        partial=$dist/$target/partial-$name.zip
         if command -v zip >/dev/null; then
-            (cd "$dist/$target/stage" && zip -qr -X "$archive" "$name")
+            (cd "$dist/$target/stage" && zip -qr -X "$partial" "$name")
         elif command -v 7z >/dev/null; then
-            (cd "$dist/$target/stage" && 7z a -tzip -bso0 "$archive" "$name")
+            (cd "$dist/$target/stage" && 7z a -tzip -bso0 "$partial" "$name")
         else
             echo "no zip or 7z on PATH (brew install zip; or install 7-Zip)" >&2
             exit 1
@@ -194,15 +199,17 @@ case $target in
         ;;
     *)
         archive=$dist/$target/$name.tar.gz
+        partial=$dist/$target/partial-$name.tar.gz
         if tar --version 2>/dev/null | grep -q GNU; then
             (cd "$dist/$target/stage" && tar --sort=name --owner=0 --group=0 --numeric-owner \
-                --mtime="@$epoch" -cf - "$name") | gzip -n > "$archive"
+                --mtime="@$epoch" -cf - "$name") | gzip -n > "$partial"
         else
             (cd "$dist/$target/stage" && tar --no-xattrs --uid 0 --gid 0 --numeric-owner \
                 -cf - "$name") \
-                | gzip -n > "$archive"
+                | gzip -n > "$partial"
         fi
         ;;
 esac
 rm -rf "$dist/$target/stage"
+mv "$partial" "$archive"
 ls -l "$archive"

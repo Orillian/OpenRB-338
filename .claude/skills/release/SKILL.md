@@ -48,9 +48,13 @@ gh release list --limit 30 --json tagName,name,isDraft,createdAt \
 - Find the run: `gh run list --workflow release.yml --limit 5 --json databaseId,headBranch,event`
   (its headBranch is the tag). Watch it to the end with `gh run watch RUN --exit-status`, run in
   the background.
-- If a job fails or is cancelled (for example a macOS runner shortage), report which one. Rerun
-  only the failed jobs (`gh run rerun RUN --failed`) if it looks like infrastructure. A real
-  build failure goes to the user; do not retag.
+- If a job fails or is cancelled, report which one. Rerun only the failed jobs
+  (`gh run rerun RUN --failed`) if it looks like infrastructure. A real build failure goes to
+  the user; do not retag.
+- A Mac shortage hits one job, `macos` (both macOS targets' `.tar.gz`, `.dmg` and `.pkg`): it is
+  cancelled after about 15 minutes with no step run. The Windows installers and AppImages still
+  build, and the draft waits; rerunning the failed jobs later runs `macos` and then the draft
+  only.
 - When it passes, check that the draft exists with its 15 assets:
   `gh release view TAG --json isDraft,assets --jq '.isDraft, (.assets | length)'`.
 

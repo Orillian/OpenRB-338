@@ -6,8 +6,10 @@
 #   scripts/package-pkg.sh aarch64-apple-darwin|x86_64-apple-darwin
 #
 # Takes the bundles scripts/build.sh made in dist/<target>/plugins/ (signed ad hoc by the
-# bundler, checked here); release.yml downloads them from the macOS package job
-# (`plugins-<target>`). It builds nothing else. Environment as scripts/package-dmg.sh.
+# bundler, checked here): release.yml runs this after scripts/package.sh, in its macos job.
+# It builds nothing else. Environment as scripts/package-dmg.sh.
+# The pkg is written as partial-<name> and renamed at the end, so a failed run leaves no file
+# under the pkg's name. Pkgs of other versions in the folder are kept.
 #
 # Why a pkg and not a link in the .dmg: macOS does not create /Library/Audio/Plug-Ins/VST3, so a
 # link to it is broken on a fresh Mac and a drop onto a link does not work. A pkg creates its
@@ -34,6 +36,9 @@ export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(date +%s)}
 version=$("$root/scripts/version.sh")
 out=$dist/$target
 pkg=$out/OpenRB-338-Plugins-$version-$target.pkg
+partial=$out/partial-OpenRB-338-Plugins-$version-$target.pkg
+# a pkg of this version from an earlier run must not survive a failed one
+rm -f "$pkg" "$partial"
 
 pkgwork=$out/pkgwork
 rm -rf "$pkgwork"
@@ -106,8 +111,8 @@ cat > "$pkgwork/distribution.xml" <<EOF
     <pkg-ref id="net.emphased.openrb338.plugin.vst3" version="$version" onConclusion="none">vst3.pkg</pkg-ref>
 </installer-gui-script>
 EOF
-rm -f "$pkg"
 productbuild --quiet --distribution "$pkgwork/distribution.xml" \
-    --resources "$pkgwork/resources" --package-path "$pkgwork/pkgs" "$pkg"
+    --resources "$pkgwork/resources" --package-path "$pkgwork/pkgs" "$partial"
 rm -rf "$pkgwork"
+mv "$partial" "$pkg"
 ls -l "$pkg"

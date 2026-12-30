@@ -79,6 +79,10 @@ figcaption { text-align: center; margin-top: 8px; font-size: .8rem; }
 .face { list-style: none; margin: 0; padding: 12px 26px 12px 44px; border: 1px solid #0b0b0b;
   border-radius: 3px; color: #17191b; background: linear-gradient(#f6f6f6, #e3e4e5 60%, #cfd0d2);
   box-shadow: inset 0 1.5px 0 #fff, 1.5px 2.5px 2px #00000073; }
+/* the page's white links do not show on the silver */
+.face a { color: #a3170d; }
+.face a:hover { color: #17191b; }
+.face a:focus-visible { outline-color: #17191b; }
 .face li { position: relative; margin: 10px 0; }
 .face li::before { content: ""; position: absolute; left: -24px; top: .45em; width: 9px;
   height: 9px; border-radius: 50%; box-shadow: 0 0 0 1.5px #0b0b0b;

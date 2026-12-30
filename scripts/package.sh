@@ -50,6 +50,14 @@ case $target in
     *)
         mkdir -p "$stage/plugins"
         cp -R "$dist/$target/plugins/$p" "$stage/plugins/"
+        # the Audio Units on macOS (task-366; scripts/build.sh made them)
+        case $target in
+            *-apple-darwin)
+                c=OpenRB-338.component
+                [ -e "$dist/$target/plugins/$c" ] || { echo "missing $dist/$target/plugins/$c" >&2; exit 1; }
+                cp -R "$dist/$target/plugins/$c" "$stage/plugins/"
+                ;;
+        esac
         ;;
 esac
 
@@ -85,12 +93,18 @@ Keep orb-play in the folder of orb: 'orb play' runs it from there.
 The binaries are not signed (docs/building.md says what the system shows for that).
 Licensed under the GNU General Public License, version 3 only (GPL-3.0-only; see LICENSE).
 
-Plugin (VST 3 instrument)
--------------------------
+Plugins (VST 3; Audio Units on macOS)
+-------------------------------------
 
 EOF
 case $target in
     *-windows-*) ;;
+    *-apple-darwin) cat >> "$stage/README.txt" <<'EOF'
+plugins/ holds OpenRB-338.vst3 (the instrument and the four effects) and
+OpenRB-338.component (the same five as Audio Units, for Logic Pro and GarageBand). Copy them
+into their plugin folders, then rescan plugins in the host:
+EOF
+    ;;
     *) cat >> "$stage/README.txt" <<'EOF'
 plugins/ holds OpenRB-338.vst3. Copy it into a plugin folder, then rescan plugins in the host:
 EOF
@@ -108,9 +122,12 @@ portable (see below). Or copy the file into a plugin folder, where it is not por
   default, copies the bundle to the %COMMONPROGRAMFILES% folder above (the installer is for all
   users and asks for administrator rights); the uninstaller removes it.' ;;
     *-apple-darwin) plugin_dirs='  VST3: ~/Library/Audio/Plug-Ins/VST3/
-  (or the same under /Library for all users). The bundle is signed ad hoc only; if the host
-  refuses it after a download, run in this folder (and again, with sudo, on the copy in
-  /Library if you installed it there): xattr -dr com.apple.quarantine OpenRB-338.vst3' ;;
+  Audio Units: ~/Library/Audio/Plug-Ins/Components/
+  (or the same under /Library for all users). The bundles are signed ad hoc only; if the host
+  refuses one after a download, run in this folder (and again, with sudo, on the copy in
+  /Library if you installed it there):
+    xattr -dr com.apple.quarantine OpenRB-338.vst3 OpenRB-338.component
+  The installer OpenRB-338-Plugins-*.pkg of the same release installs both for all users.' ;;
 esac
 printf '%s\n' "$plugin_dirs" >> "$stage/README.txt"
 case $target in

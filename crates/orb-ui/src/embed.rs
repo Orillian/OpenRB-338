@@ -144,6 +144,26 @@ pub enum PluginMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PluginFormat {
     Vst3,
+    /// An Audio Unit (task-366).
+    Au,
+}
+
+impl PluginFormat {
+    /// The format's name: the transport's mark and the About box's version show it.
+    pub fn name(self) -> &'static str {
+        match self {
+            PluginFormat::Vst3 => "VST3",
+            PluginFormat::Au => "AU",
+        }
+    }
+
+    /// The part of the transport's mark.
+    pub fn logo_part(self) -> &'static str {
+        match self {
+            PluginFormat::Vst3 => "plugin_logo_vst3",
+            PluginFormat::Au => "plugin_logo_au",
+        }
+    }
 }
 
 /// The modes of [`PluginMode`] in the order of the mode selector's rows (top to bottom), with
@@ -587,11 +607,8 @@ impl App {
         let mode = p.embed.mode().unwrap_or(PluginMode::Note);
         let current = MODE_ITEMS.iter().position(|(m, _)| *m == mode).unwrap_or(2);
         if let Some(format) = p.embed.format() {
-            let name = match format {
-                PluginFormat::Vst3 => "plugin_logo_vst3",
-            };
             let (x, y, w, h) = PLUGIN_LOGO;
-            crate::app::paint_part(ui, name, view.rect(x, y, w, h));
+            crate::app::paint_part(ui, format.logo_part(), view.rect(x, y, w, h));
         }
         let k = crate::art::knob_design("knob_gray");
         let (cx, cy) = PLUGIN_MODE_KNOB;
@@ -958,8 +975,10 @@ mod tests {
         }
         let (x, y, w, h) = art::PLUGIN_LOGO;
         assert_eq!(PLUGIN_LOGO, (16.0 + x, y, w, h));
-        let p = crate::art::part("plugin_logo_vst3").expect("plugin_logo_vst3");
-        assert_eq!((p.w, p.h), (w, h));
+        for f in [PluginFormat::Vst3, PluginFormat::Au] {
+            let p = crate::art::part(f.logo_part()).expect("the format's mark");
+            assert_eq!((p.w, p.h), (w, h));
+        }
         let led = crate::art::part("led_mode_on").expect("the lit mode LED");
         assert_eq!((led.w, led.h), (11.0, 11.0));
         for i in 0..3 {

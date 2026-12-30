@@ -238,6 +238,7 @@ brew install llvm             # clang-cl, lld-link and llvm-lib, for the C parts
 brew install actionlint shellcheck   # to check the workflows and the scripts
 brew install makensis         # NSIS 3.13, for the Windows installers (task-111)
 brew install sevenzip         # `7zz l setup.exe` lists an installer's files (the check below)
+brew install cmake ninja      # the Audio Units' wrapper build (task-366; ninja is optional)
 cargo install cargo-xwin --locked
 rustup target add --toolchain 1.99.1 x86_64-apple-darwin x86_64-pc-windows-msvc aarch64-pc-windows-msvc
 ```
@@ -721,6 +722,9 @@ Actions are pinned to a commit SHA (the version in a comment). No workflow uses 
   - `plugin validators` (task-204) on `ubuntu-22.04` and `macos-15-intel`: bundles the plugin and
     runs `scripts/validate-plugin.sh` (pluginval) and `scripts/test-pkg-scripts.sh` (the macOS
     plugin installer's preinstall script; see "The plugin").
+  - `Audio Units and auval` (task-366) on `macos-15-intel`: `cargo xtask au --release --locked`
+    (the Audio Units, CMake and clap-wrapper) and `scripts/validate-au.sh` (auval on the five;
+    see "The plugin").
   - `wasm32 build and wasm-vs-native renders` (task-169) on `ubuntu-latest`: `cargo build
     --locked --target wasm32-unknown-unknown -p orb-engine -p rbs -p rbm`, the web player's
     crates (task-171: `-p orb-player -p orb-worklet`, then `-p orb-web-demo`), the web page (task-172: `-p orb-web`, and its wasm32 clippy), then
@@ -1458,8 +1462,9 @@ No framework, no build tool beyond `tools/build_site.py`.
 
 ## The plugin (task-204)
 
-The VST® 3 instrument (`crates/orb-plugin`, docs/plugin.md) ships as the bundle
-`OpenRB-338.vst3` (CLAP was dropped, task-278; docs/plugin.md section 7.2). VST is a registered trademark of Steinberg Media Technologies GmbH.
+The VST® 3 instrument and effects (`crates/orb-plugin`, docs/plugin.md) ship as the bundle
+`OpenRB-338.vst3` (CLAP was dropped, task-278; docs/plugin.md section 7.2), and on macOS also as
+the Audio Units bundle `OpenRB-338.component` (task-366; docs/plugin.md section 15). VST is a registered trademark of Steinberg Media Technologies GmbH.
 The attribution (Steinberg's logo and the trademark line) is in Help > Plugin Usage only, the VST3
 plugin's page (docs/plugin_usage.md, task-239): no README, package text or release note carries it.
 
@@ -1472,8 +1477,18 @@ two bundles to `dist/<target>/plugins/`. `--no-build` is the xtask's own flag (i
 the bundles). On macOS the bundler signs each bundle ad hoc (`codesign -f -s -`), like the app;
 there is no Developer ID signing or notarization.
 
-**Where they go.** `scripts/package.sh` puts `plugins/` (both bundles) into every package archive
-(all six targets, with the plugin folders of the OS in its `README.txt`); `scripts/package-dmg.sh`
+**The Audio Units** (macOS): `cargo xtask au --release` (docs/plugin.md section 15.3) builds the
+library again with orb-plugin's feature `au` and wraps it with clap-wrapper through CMake into
+`target/bundled/OpenRB-338.component`, signed ad hoc. It needs CMake (3.21 or newer) and the
+Xcode command line tools; Ninja is used when installed. The first run downloads clap-wrapper,
+the CLAP SDK and Apple's AudioUnitSDK as archives pinned by SHA-256 (about 3 MB, kept in
+`target/au/<target>/build`). `scripts/build.sh` runs it for the macOS targets after the VST3
+bundle is laid out (`--profile dist --locked --target T`) and copies the component to
+`dist/<target>/plugins/`; the Linux and Windows builds do not touch it.
+
+**Where they go.** `scripts/package.sh` puts `plugins/` (the VST3 bundle, and on macOS the
+component) into every package archive (all six targets, with the plugin folders of the OS in its
+`README.txt`); `scripts/package-dmg.sh`
 is not given them; `scripts/package-pkg.sh` packs them into
 `OpenRB-338-Plugins-<version>-<target>.pkg`, a release asset of its own (task-238; below). It
 checks the signature (`codesign --verify --strict`) and that the library has the target's
@@ -1489,7 +1504,7 @@ uses the machine-wide folders, the per-user ones below are for a manual install 
 
 | OS | VST3 |
 |---|---|
-| macOS | `~/Library/Audio/Plug-Ins/VST3/` (all users: `/Library/Audio/Plug-Ins/VST3/`) |
+| macOS | `~/Library/Audio/Plug-Ins/VST3/` (all users: `/Library/Audio/Plug-Ins/VST3/`); the Audio Units `OpenRB-338.component` into `~/Library/Audio/Plug-Ins/Components/` (all users: `/Library/Audio/Plug-Ins/Components/`) |
 | Windows | `%COMMONPROGRAMFILES%\VST3\` (current user only: `%LOCALAPPDATA%\Programs\Common\VST3\`) |
 | Linux | `~/.vst3/` (or `/usr/lib/vst3/`) |
 
@@ -1512,11 +1527,16 @@ layout: none was ever made, see task-215.
 - The Installer's welcome page (`productbuild --resources`, `welcome.txt`) carries what the
   `.dmg` README cannot: how to open the unsigned pkg, what is installed where, the quarantine
   note and the removal (the README repeats it in short).
-- One component package, `net.emphased.openrb338.plugin.vst3`, with
-  `--install-location /Library/Audio/Plug-Ins/VST3` (the Installer creates the folder), owner
-  root:wheel (`--ownership recommended`), version = the build time. (Until task-278 a second
-  package, `.clap`, installed the CLAP bundle.)
-- A Distribution with one choice, "VST3 plugin" (`customize="never"`). Machine-wide only (`enable_localSystem`; the Installer asks
+- Two component packages: `net.emphased.openrb338.plugin.vst3`, with
+  `--install-location /Library/Audio/Plug-Ins/VST3`, and `net.emphased.openrb338.plugin.au`
+  (task-366), the Audio Units' `OpenRB-338.component` with
+  `--install-location /Library/Audio/Plug-Ins/Components` (the Installer creates the folders),
+  owner root:wheel (`--ownership recommended`), version = the build time. (Until task-278 a
+  package `.clap` installed the CLAP bundle.) The script checks both signatures
+  (`codesign --verify --strict --deep`) and the architecture of the three binaries (the VST3's,
+  the component's and the CLAP library inside it).
+- A Distribution with two choices, "VST3 plugin" and "Audio Units", both installed
+  (`customize="never"`). Machine-wide only (`enable_localSystem`; the Installer asks
   for the admin password once). `hostArchitectures` is `arm64` in the aarch64 pkg, `x86_64,arm64`
   in the x86_64 one.
 - Upgrade: the component plist is an empty array, so `pkgbuild` records no bundle (the default
@@ -1530,7 +1550,10 @@ layout: none was ever made, see task-215.
   folder, then `pkgutil --volume "$3" --forget net.emphased.openrb338.plugin.clap`, so the
   receipt of the earlier release's CLAP package does not keep claiming the gone bundle. A copy in
   `~/Library/Audio/Plug-Ins/CLAP` is not touched (the script runs as root); the welcome page says
-  to delete it. `scripts/test-pkg-scripts.sh` runs the script against a scratch volume with a
+  to delete it. The Audio Units' package has its own preinstall (`scripts/pkg/preinstall-au`):
+  it removes `$3/Library/Audio/Plug-Ins/Components/OpenRB-338.component` only, never the
+  folder. Logic Pro and GarageBand find a new or changed component at their next start (their
+  own validation of it runs then). `scripts/test-pkg-scripts.sh` runs the script against a scratch volume with a
   stand-in `pkgutil` (the bundles go, neighbors and the CLAP folder stay, the receipt is forgotten;
   no `/Library`), in the `plugin validators` job of `ci.yml`; `package-pkg.sh` was also run on a
   built bundle and the pkg expanded (`pkgutil --expand`) to see the script and the Distribution.
@@ -1547,7 +1570,7 @@ layout: none was ever made, see task-215.
   `._` entries in the pkg's Bom, but they did not land as files. The Destination page offers
   only the whole disk (machine-wide, as built); "for me only" and "specific disk" are greyed
   out, which is accepted.
-- No uninstaller: delete the bundle from its folder (`README.txt` says so).
+- No uninstaller: delete the bundles from their folders (`README.txt` says so).
 
 For a manual copy from a `.tar.gz` (which is quarantined when downloaded in a browser; with the
 ad hoc signature only, a host can refuse it), remove the flag from the copied bundles:
@@ -1565,6 +1588,13 @@ runs it on `ubuntu-22.04` and `macos-15-intel` on every push and pull request th
 docs-only, and fails on a validator error. The Windows bundles are not validated (pluginval has no
 script here; run `pluginval.exe --validate` by hand). clap-validator was dropped with
 the CLAP format (task-278).
+
+`scripts/validate-au.sh` (after `cargo xtask au --release`, macOS) runs Apple's `auval -strict
+-v` on the five Audio Units. auval sees only registered components, so the script first copies
+the component into `~/Library/Audio/Plug-Ins/Components` (replacing one of the same name; it
+installs for the current user) and restarts the `AudioComponentRegistrar`. `ci.yml`'s job
+`au` runs both on `macos-15-intel` on every push and pull request that is not docs-only, and
+fails on an auval failure (docs/plugin.md section 15.3).
 
 ## What the system shows for an unsigned download
 

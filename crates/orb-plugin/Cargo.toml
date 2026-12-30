@@ -11,6 +11,11 @@ name = "orb_plugin"
 # The plugin library the bundles hold (cdylib), and a lib for the tests.
 crate-type = ["cdylib", "lib"]
 
+[features]
+# The CLAP entry `clap_entry` that clap-wrapper wraps into the Audio Units (task-366, src/au.rs,
+# `cargo xtask au`). Off by default: the VST3 library exports no CLAP entry (task-278).
+au = []
+
 [dependencies]
 orb-engine = { path = "../orb-engine" }
 # The lock-free Player/Audio split, run in 64-frame calls (task-197).

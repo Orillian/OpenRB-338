@@ -17,6 +17,7 @@
 //! Host sync, pattern selection by notes and the Standard Mapping are task-198's ([`core`]),
 //! note mode task-200's. Not yet: packaging (task-204).
 
+pub mod au;
 pub mod clip;
 pub mod core;
 pub mod drag;
@@ -37,6 +38,7 @@ use nice_plug::midi::{Channel, Key};
 use nice_plug::prelude::*;
 
 use orb_player::midi::Message;
+use orb_ui::embed::PluginFormat;
 
 use crate::core::{AuxOut, Core, HostEvent, HostTransport};
 use crate::instance::OrbParams;
@@ -45,6 +47,9 @@ use crate::instance::OrbParams;
 pub const NAME: &str = "OpenRB-338";
 /// The vendor, permanent.
 pub const VENDOR: &str = "OpenRB-338";
+/// The CLAP id, permanent: the id of the released CLAP plugin (up to v2026.1118.0919, task-278),
+/// now the id clap-wrapper finds the instrument by in the AU build (task-366, [`au`]).
+pub const CLAP_ID: &str = "io.github.pingw33n.openrb-338";
 /// The VST3 class id, the GUID EFAB08AF-B39D-4399-8A80-3DC1F84ED3D6 made once with `uuidgen`
 /// (2026-11-16, task-197). It never changes: hosts find the plugin in saved projects by it.
 pub const VST3_CLASS_ID: [u8; 16] = [
@@ -223,7 +228,10 @@ impl Plugin for OrbPlugin {
         plugin_log::activated(rate);
         // the old player is dropped here, on the main thread
         self.core = None;
-        let core = instance::core(&self.params, rate);
+        let mut core = instance::core(&self.params, rate);
+        if editor::format_of(context.plugin_api()) == Some(PluginFormat::Au) {
+            core.exclusive_outputs();
+        }
         context.set_latency_samples(core.latency());
         self.core = Some(core);
         true
@@ -283,6 +291,19 @@ impl Plugin for OrbPlugin {
         }
         ProcessStatus::KeepAlive
     }
+}
+
+/// The CLAP side, for the AU build only (task-366, [`au`]): no CLAP is shipped (task-278).
+impl ClapPlugin for OrbPlugin {
+    const CLAP_ID: &'static str = CLAP_ID;
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("OpenRB-338");
+    const CLAP_MANUAL_URL: Option<&'static str> = Some(URL);
+    const CLAP_SUPPORT_URL: Option<&'static str> = Some(URL);
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::Instrument,
+        ClapFeature::Synthesizer,
+        ClapFeature::Stereo,
+    ];
 }
 
 impl Vst3Plugin for OrbPlugin {

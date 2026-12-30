@@ -661,6 +661,11 @@ pub trait FxKind: Send + Sync + 'static {
     /// The VST3 class id, made once with `uuidgen` (2026-12-02, task-351); it never changes.
     const CLASS_ID: [u8; 16];
     const SUBCATEGORIES: &'static [Vst3SubCategory];
+    /// The CLAP id (the AU build, task-366, [`crate::au`]); permanent after the first AU
+    /// release.
+    const CLAP_ID: &'static str;
+    /// The CLAP features after `audio-effect` and `stereo`.
+    const CLAP_KIND: ClapFeature;
 }
 
 /// OpenRB-338 PCF: 238D10FE-0A19-4FC5-9BDE-6FECB058E8A4.
@@ -680,6 +685,8 @@ impl FxKind for PcfKind {
     ];
     const SUBCATEGORIES: &'static [Vst3SubCategory] =
         &[Vst3SubCategory::Fx, Vst3SubCategory::Filter];
+    const CLAP_ID: &'static str = "io.github.pingw33n.openrb-338.pcf";
+    const CLAP_KIND: ClapFeature = ClapFeature::Filter;
 }
 
 impl FxKind for DistKind {
@@ -690,6 +697,8 @@ impl FxKind for DistKind {
     ];
     const SUBCATEGORIES: &'static [Vst3SubCategory] =
         &[Vst3SubCategory::Fx, Vst3SubCategory::Distortion];
+    const CLAP_ID: &'static str = "io.github.pingw33n.openrb-338.distortion";
+    const CLAP_KIND: ClapFeature = ClapFeature::Distortion;
 }
 
 impl FxKind for DelayKind {
@@ -700,6 +709,8 @@ impl FxKind for DelayKind {
     ];
     const SUBCATEGORIES: &'static [Vst3SubCategory] =
         &[Vst3SubCategory::Fx, Vst3SubCategory::Delay];
+    const CLAP_ID: &'static str = "io.github.pingw33n.openrb-338.delay";
+    const CLAP_KIND: ClapFeature = ClapFeature::Delay;
 }
 
 impl FxKind for CompKind {
@@ -710,6 +721,8 @@ impl FxKind for CompKind {
     ];
     const SUBCATEGORIES: &'static [Vst3SubCategory] =
         &[Vst3SubCategory::Fx, Vst3SubCategory::Dynamics];
+    const CLAP_ID: &'static str = "io.github.pingw33n.openrb-338.compressor";
+    const CLAP_KIND: ClapFeature = ClapFeature::Compressor;
 }
 
 /// An effect plugin: stereo in, stereo out, no MIDI.
@@ -817,6 +830,16 @@ impl<K: FxKind> Plugin for FxPlugin<K> {
         }
         ProcessStatus::KeepAlive
     }
+}
+
+/// The CLAP side, for the AU build only (task-366, [`crate::au`]): no CLAP is shipped.
+impl<K: FxKind> ClapPlugin for FxPlugin<K> {
+    const CLAP_ID: &'static str = K::CLAP_ID;
+    const CLAP_DESCRIPTION: Option<&'static str> = Some(K::EFFECT.name());
+    const CLAP_MANUAL_URL: Option<&'static str> = Some(crate::URL);
+    const CLAP_SUPPORT_URL: Option<&'static str> = Some(crate::URL);
+    const CLAP_FEATURES: &'static [ClapFeature] =
+        &[ClapFeature::AudioEffect, ClapFeature::Stereo, K::CLAP_KIND];
 }
 
 impl<K: FxKind> Vst3Plugin for FxPlugin<K> {

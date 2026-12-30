@@ -16,6 +16,7 @@ use orb_engine::frame::{OutputRouting, TAP_808, TAP_909, TAP_ECHO};
 use orb_engine::{tr808, tr909};
 
 use crate::app::App;
+use crate::embed::PluginFormat;
 use crate::palette::INK_DIM;
 
 /// The window's title and its menu item's text (without the dots).
@@ -68,16 +69,26 @@ pub fn tooltip(number: usize) -> String {
 pub const DELAY: &str = "Delay";
 
 /// The window's header text, the user's wording (task-364 review, 2026-12-03), one paragraph a
-/// line, wrapped to the columns' width.
+/// line, wrapped to the columns' width (the first line reworded by the user, 2026-12-30).
 pub const HEADER: [&str; 3] = [
-    "Each checkbox is one of the plugin's outputs.",
+    "Each checkbox is one of the plugin's stereo output channels.",
     "Unchecked, an output leaves the Mix or the instrument's channel.",
     "Delay checkbox changes where delay's echoes are routed: the Mix or the instrument's \
      channel.",
 ];
 
+/// The header's added line in the Audio Unit (task-393), whose outputs are silent while their
+/// box is checked.
+pub const HEADER_AU: &str = "An output has sound only while its checkbox is unchecked.";
+
+/// The highlight of [`AU_ONLY`]: the wordmark's orange.
+const ACCENT_AU: egui::Color32 = egui::Color32::from_rgb(0xff, 0x9a, 0x2e);
+
+/// What [`HEADER_AU`] starts with, highlighted.
+pub const AU_ONLY: &str = "AU only: ";
+
 /// A column's least width; the header wraps to the three columns' width.
-const COLUMN_W: f32 = 110.0;
+const COLUMN_W: f32 = 132.0;
 
 /// The tooltip of device `device`'s Delay box (task-364 review): where its echoes go now,
 /// "Echoes routed to Mix-L/R" checked, "Echoes routed to 303-1" (the device's name) unchecked.
@@ -157,6 +168,8 @@ impl App {
             self.routing_open = false;
             return;
         }
+        let format = self.plugin.as_ref().and_then(|p| p.embed.format());
+        let au = format == Some(PluginFormat::Au);
         let mut bits = current.to_bits();
         let mut open = true;
         let screen = ctx.content_rect();
@@ -178,6 +191,19 @@ impl App {
                         ui.set_max_width(width);
                         for line in HEADER {
                             ui.add(egui::Label::new(RichText::new(line).color(INK_DIM)).wrap());
+                        }
+                        if au {
+                            // egui's font has no bold: the highlight is the accent color
+                            let mut job = egui::text::LayoutJob::default();
+                            for (text, color) in [(AU_ONLY, ACCENT_AU), (HEADER_AU, INK_DIM)] {
+                                RichText::new(text).color(color).append_to(
+                                    &mut job,
+                                    ui.style(),
+                                    egui::FontSelection::Default,
+                                    egui::Align::Center,
+                                );
+                            }
+                            ui.add(egui::Label::new(job).wrap());
                         }
                     });
                     ui.add_space(6.0);

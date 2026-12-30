@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use orb_engine::drums::DrumOutput;
-use orb_engine::frame::{OutputRouting, ROUTING_BITS, TAP_808, TAP_909, TAP_ECHO};
+use orb_engine::frame::{OutputRouting, ROUTING_BITS, TAP_808, TAP_909, TAP_ECHO, TAP_WIDTH};
 use orb_engine::{tr808, tr909};
 
 /// The aux buses: bus k (1-based in the hosts and the routing window: output k + 1) carries
@@ -109,9 +109,39 @@ pub fn device_side(dry: f32, echo: f32) -> f32 {
     if echo == 0.0 { dry } else { dry + echo }
 }
 
+/// Silences in `taps` ([`TAP_WIDTH`] values a frame) every output whose box is checked in the
+/// routing `bits` ([`OutputRouting::to_bits`]), for the Audio Unit (task-393,
+/// [`crate::core::Core::exclusive_outputs`]): what goes to the Mix or to its machine's bus is
+/// not on its own output too. The echo taps stay: an echo on a device's output is never in the
+/// Mix, and those left in its line ring out there after its box is checked again.
+pub fn silence_routed(taps: &mut [f32], bits: u32) {
+    for t in taps.as_chunks_mut::<TAP_WIDTH>().0 {
+        for (k, v) in t[..AUX_OUTPUTS].iter_mut().enumerate() {
+            if bits & (1 << k) != 0 {
+                *v = 0.0;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_routed_outputs_are_silenced_and_the_echoes_stay() {
+        let mut r = OutputRouting::default();
+        r.to_mix[1] = false;
+        r.to_909[0] = false;
+        let mut t = [0.5f32; 2 * TAP_WIDTH];
+        silence_routed(&mut t, r.to_bits());
+        for f in t.chunks(TAP_WIDTH) {
+            for (k, &v) in f.iter().enumerate() {
+                let on = k == 1 || k == TAP_909 || k >= TAP_ECHO;
+                assert_eq!(v, if on { 0.5 } else { 0.0 }, "tap {k}");
+            }
+        }
+    }
 
     #[test]
     fn the_buses_are_the_devices_then_the_instruments() {

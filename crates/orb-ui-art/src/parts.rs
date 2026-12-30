@@ -969,12 +969,11 @@ fn transport_bg(out: &mut Vec<Part>) {
 /// was removed by the user's decision of 2026-11-16.)
 pub const PLUGIN_BAR: (f32, f32, f32, f32) = (184.0, 27.0, 27.0, 16.0);
 
-/// The plugin format's logo part (`plugin_logo_vst3`): x, y, w, h in the transport, where
-/// orb-ui paints it.
+/// The plugin format's logo part (`plugin_logo_vst3`, `plugin_logo_au`): x, y, w, h in the
+/// transport, where orb-ui paints it.
 pub const PLUGIN_LOGO: (f32, f32, f32, f32) = (344.0, 0.0, 112.0, 50.0);
-/// The size of the "VST3" text (`plugin_logo_vst3`) and the x of its right edge in the logo
-/// part.
-const PLUGIN_VST_TEXT_SIZE: f32 = 28.0;
+/// The size of the format's text ("VST3", "AU") and the x of its right edge in the logo part.
+const PLUGIN_FORMAT_TEXT_SIZE: f32 = 28.0;
 const PLUGIN_LOGO_RIGHT: f32 = 107.5;
 
 /// The plugin's mode selector (task-231): the center of its knob in the transport, the
@@ -1078,17 +1077,20 @@ fn transport_plugin_bg(out: &mut Vec<Part>) {
     // the plugin format's mark in a part of PLUGIN_LOGO (112 x 50 at x = 344 of the transport),
     // right-aligned 6 px before the wordmark. VST3 (task-232, the user's decision of
     // 2026-11-17): the plain text "VST3" in the panel's label font (Inter, bold), engraved, not
-    // Steinberg's logo (which does not fit the panel)
-    out.push(Part::new("plugin_logo_vst3", 112.0, 50.0, |s| {
-        let (size, right) = (PLUGIN_VST_TEXT_SIZE, PLUGIN_LOGO_RIGHT);
-        // the baseline puts the capitals' middle (0.727 of the size high) at y = 25
-        let y = 25.0 + size * 0.727 / 2.0;
-        let st = St::plain("").end();
-        for (dy, fill, op) in [(0.6, "#edf1f3", 0.22), (0.0, "#1b262c", 0.38)] {
-            let d = text::outline(&label(right, y + dy, "VST3", size, st));
-            s.raw(&format!(r#"<path d="{d}" fill="{fill}" opacity="{op}"/>"#));
-        }
-    }));
+    // Steinberg's logo (which does not fit the panel). The Audio Unit's "AU" is the same
+    // (task-393)
+    for (name, mark) in [("plugin_logo_vst3", "VST3"), ("plugin_logo_au", "AU")] {
+        out.push(Part::new(name, 112.0, 50.0, |s| {
+            let (size, right) = (PLUGIN_FORMAT_TEXT_SIZE, PLUGIN_LOGO_RIGHT);
+            // the baseline puts the capitals' middle (0.727 of the size high) at y = 25
+            let y = 25.0 + size * 0.727 / 2.0;
+            let st = St::plain("").end();
+            for (dy, fill, op) in [(0.6, "#edf1f3", 0.22), (0.0, "#1b262c", 0.38)] {
+                let d = text::outline(&label(right, y + dy, mark, size, st));
+                s.raw(&format!(r#"<path d="{d}" fill="{fill}" opacity="{op}"/>"#));
+            }
+        }));
+    }
     // the mode selector's labels, 62 x 10 each: bold when selected
     for (i, (_, label)) in PLUGIN_MODE_LABELS.into_iter().enumerate() {
         // unselected as Sync and MIDI; selected bold and in the labels' bright color

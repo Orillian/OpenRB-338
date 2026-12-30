@@ -21,7 +21,9 @@ per-device outputs (section 13). task-217 (the
 user's design of 2026-11-16, task-216) replaced the mode parameter `g1` with the pattern/note
 mode setting and made the panel's Play/Stop the pattern preview (section 4.2). task-218 renamed
 pattern mode Latch Pattern Mode and added Gate Pattern Mode (section 11). task-351 added
-ReBirth's four effects as effect plugins of their own in the same bundle (section 14).
+ReBirth's four effects as effect plugins of their own in the same bundle (section 14). task-366 built the
+instrument and the effects as Audio Units too, from a CLAP build wrapped by clap-wrapper
+(section 15).
 
 ## 1. What runs
 
@@ -1479,14 +1481,17 @@ are pixel-identical):
 - **The plugin format's mark**: one mark right of the selector, before the wordmark, right-aligned
   6 px before it, engraved (a dark copy at 0.38 opacity over a light copy 0.6 px lower): the
   plain text "VST3" in the panel's label font (Inter bold, 28 px; part `plugin_logo_vst3`,
-  112 x 50 at transport x 344; the CLAP logo of the first releases went with the format,
+  112 x 50 at transport x 344; the Audio Unit's "AU" the same way, `plugin_logo_au`, task-393;
+  the CLAP logo of the first releases went with the format,
   task-278). The user's decision of 2026-11-17 (task-232): Steinberg's official
   VST Compatible Logo does not fit the panel, so the text names the format (the guidelines'
   section 2 allow "VST" in a standard font to denote compatibility); the logo and the
   attribution go to Help > Plugin Usage only (task-233; the README and the package texts dropped
   them, task-239). VST® is a registered trademark of Steinberg Media Technologies GmbH. The editor
-  knows its format from the wrapper in use: nice-plug's `GuiContext::plugin_api()` is `Vst3`
-  (`Embed::format`, `EditorEmbed::format`); the stand-in host of `editor_preview` reports `Vst3`.
+  knows its format from the wrapper in use: nice-plug's `GuiContext::plugin_api()` is `Vst3`, or
+  `Clap` in the Audio Unit
+  (`Embed::format`, `EditorEmbed::format`); the stand-in host of `editor_preview` reports
+  `Vst3`, or `Clap` with `--au`.
 - The Sync LED is lit while the snapshot's `host_sync` is; the MIDI LED for 300 ms after the
   snapshot's `midi_in` count changes (the original's time, docs/midi.md section 6.1; the
   standalone app's `orb_player::midi_in::LED_TIME`; art part `led_transport_on`), in the preview
@@ -2033,7 +2038,8 @@ bus. The bus is a stored f32 block (`unk_1010012C`), so the tap is an exact copy
 level, pan and on switch, the delay (a send whose return goes only into the master,
 0x10013844), the master compressor (0x10013883) and the master gain (0x100138AE).
 
-Unlike ReWire, the buses are copies: a connected bus does not take its channel out of the Mix,
+Unlike ReWire, the buses are copies (in the VST3; an Audio Unit's output is silent while its box
+in Options > Output Routing is checked, section 15.2): a connected bus does not take its channel out of the Mix,
 and the Mix is the same whatever the host connects. Options > Output Routing (section 13.1)
 takes a device out of the Mix as ReWire does. The panel's channel on switch (the
 mixer's ON) does it instead: a channel turned off is out of the Mix (its gains go to the 1e-6
@@ -2168,8 +2174,8 @@ over two tracks. Under each device of "To Mix-L/R" is a "Delay" box, indented as
 whose tooltip says where the echoes go now: "Echoes routed to Mix-L/R" checked, "Echoes routed
 to 303-1" (the device's name) unchecked (`routing_window::delay_tooltip`). The window's header
 is the user's wording of the review of 2026-12-03 (`routing_window::HEADER`), wrapped to the
-three columns' width: "Each checkbox is one of the plugin's outputs." / "Unchecked, an output
-leaves the Mix or the instrument's channel." / "Delay checkbox changes where delay's echoes are
+three columns' width: "Each checkbox is one of the plugin's stereo output channels." (reworded by
+the user, 2026-12-30) / "Unchecked, an output leaves the Mix or the instrument's channel." / "Delay checkbox changes where delay's echoes are
 routed: the Mix or the instrument's channel."
 - **Checked** (the default): the channel's send goes to the shared send bus, as before. With
   the device unchecked this is task-300's behavior, unchanged.
@@ -2665,3 +2671,184 @@ What the plugins in a DAW cannot reproduce, and where the measurements above sho
 
 The user's listening check of the generated projects against the songs played directly is
 task-351's criterion 10.
+
+## 15. The Audio Units (task-366)
+
+The user's decision of 2026-12-03: the instrument and the four effect plugins as Audio Units
+(AUv2) for Logic Pro and GarageBand, from the same code: a CLAP build of the plugins with stock
+nice-plug 0.4.2 (no fork), wrapped into AUv2 by clap-wrapper (github.com/free-audio/clap-wrapper,
+MIT). The CLAP is a build step only: it is embedded in the component and not shipped on its own
+(CLAP stays dropped, section 7.2).
+
+### 15.1 What is built
+
+**One bundle, five components.** `OpenRB-338.component` holds five `AudioComponents` (its
+`Info.plist`), one per plugin, each with the entry point `wrapAsAUV2_inst<N>Factory` of
+clap-wrapper, and the CLAP at `Contents/PlugIns/OpenRB-338.clap` (the orb-plugin library built
+with the feature `au`). One bundle rather than five is this task's choice, filed for the user
+as task-371 (one build, one install path, as the VST3 bundle with its five classes).
+
+**The codes** (permanent after the first AU release, like the VST3 class ids: hosts find a
+plugin in a saved project by type, subtype and manufacturer, and clap-wrapper finds it in the
+CLAP by its CLAP id; `src/au.rs` `AU_PLUGINS`, pinned by its test `the_codes_are_fixed`):
+
+| Plugin | Type | Subtype | Manufacturer | CLAP id |
+|---|---|---|---|---|
+| OpenRB-338 | `aumu` (music device) | `Rb38` | `OpRb` ("OpenRB-338") | `io.github.pingw33n.openrb-338` |
+| OpenRB-338 PCF | `aufx` (effect) | `RPcf` | `OpRb` | `io.github.pingw33n.openrb-338.pcf` |
+| OpenRB-338 Distortion | `aufx` | `RDst` | `OpRb` | `io.github.pingw33n.openrb-338.distortion` |
+| OpenRB-338 Delay | `aufx` | `RDly` | `OpRb` | `io.github.pingw33n.openrb-338.delay` |
+| OpenRB-338 Compressor | `aufx` | `RCmp` | `OpRb` | `io.github.pingw33n.openrb-338.compressor` |
+
+The instrument's CLAP id is the released CLAP plugin's (up to v2026.1118.0919, task-278). The
+manufacturer code has upper-case letters (Apple reserves the all-lower-case ones). The AU
+registry names them "OpenRB-338: OpenRB-338", "OpenRB-338: OpenRB-338 PCF" and so on (the
+manufacturer name, a colon, the plugin's name). The bundle identifier is
+`net.emphased.openrb338.plugin.component`.
+
+**The version.** The `Info.plist` version integer is clap-wrapper's `major << 16 | minor << 8 |
+bugfix` of the bundle version, which `cargo xtask au` sets to `YYYY.M.D`, the build date in UTC
+(`SOURCE_DATE_EPOCH`, else now): auval shows `2026.12.4 (0x7EA0C04)`. The package version
+`YYYY.MMDD.HHMM` cannot be used: 1204 and 2359 do not fit 8 bits, and the integer would not grow
+with time. Two builds of one day have the same AU version (a host's cache keys on it; a release
+a day is the most there is). The CLAP's own version string (`Plugin::VERSION`, the About box's)
+is what clap-wrapper logs and the plugin's state carries.
+
+**The CLAP entry** (`src/au.rs`). nice-plug's `nice_export_clap!` cannot be used: its
+`clap_entry` (no_mangle) answers only the plugin factory, and clap-wrapper's build helper
+(`src/detail/auv2/build-helper/build-helper.cpp`, `buildUnitsFromClap`) takes a multi-plugin
+CLAP's types and subtypes from the factory `clap.plugin-factory-info-as-auv2.draft0` only;
+without it each subtype is four characters of `std::hash` of the CLAP id (not fixed: it depends
+on the C++ library) and the type comes from the first CLAP feature. So the entry is ours: the
+plugin factory is nice-plug's public `PluginDescriptor` and `Wrapper` (what the macro uses),
+and the AUv2 info factory gives the codes above. The `clap_entry` symbol exists only with the
+feature `au`, off by default: the shipped VST3 library has no CLAP entry
+(`tests/exports.rs` `the_vst3_library_has_no_clap_entry`). The `ClapPlugin` impls (id,
+features: instrument, synthesizer, stereo; audio-effect, stereo and filter, distortion, delay
+or compressor) are compiled always and unused by the VST3.
+
+**No restarts** (`au::quiet_host`). nice-plug 0.4.2's CLAP wrapper calls the host's
+`request_restart` when the latency it reports changes (0 to the 64 frames of the first
+activation, `Task::LatencyChanged`, `src/wrapper/clap/wrapper.rs` 439) and when the host
+switches the process mode (an offline bounce, 3383). clap-wrapper's AU carries a restart out
+on its next idle tick (`onIdle`, `_requestRestart`) while the host renders: the renders in
+between are silent and the new activation builds the engine afresh from the state. In a
+REAPER bounce this made a silent gap of 2816 frames 2.9 s in, with the song shifted after it,
+in 1 of 4 renders. The plugins get a copy of the host's `clap_host` whose `request_restart`
+does nothing (80 bytes per instance, leaked): the latency is fixed for a rate and clap-wrapper
+reads it live through the latency extension (`GetLatency`), and the process mode is not used.
+After the change 5 of 5 renders of each test project were identical.
+
+### 15.2 How hosts see them
+
+**Buses.** The instrument has no input bus and 27 stereo output buses with the VST3's names and
+order (Mix, then 303-1, 303-2, 808, 909, then the 22 drum outputs, section 13), which Logic
+offers as the Multi-Output instrument. The effects have one stereo input and one stereo output
+(Input, Output). REAPER shows the instrument with 0 inputs and 54 output pins.
+
+**The outputs are exclusive** (task-393, the user's decision of 2026-12-30; the AU only). An aux
+output is silent while its box in Options > Output Routing is checked, and carries what the VST3's
+does while it is unchecked, so every sound is on one output. The reason: Logic Pro plays every
+output of a Multi-Output instrument that has no aux channel strip through the instrument's own
+strip, on top of the Mix. Seen by the user (2026-12-30) with the copies of section 13: with aux
+strips on 3-4 to 9-10 and 33-34, the soloed instrument strip played the 808 and the 909 without
+its BD, and the 909's BD came back when that strip was set to 11-12; the strip peaked at +16.2 dB,
+where the Mix cannot exceed 0 dB. `Core::exclusive_outputs`, turned on at the activation when
+nice-plug's API is CLAP (`editor::format_of`), zeroes the checked outputs' taps in each engine
+block with the routing that block renders with (`routing::silence_routed`), so a box takes effect
+in the Mix and on its output at the same frame. The echo taps stay: an echo on a device's output is
+never in the Mix, and those left in its line ring out there. An unchecked output with no aux strip
+is still heard in Logic, on the instrument's strip. The routing window's header has a line on it
+(`routing_window::HEADER_AU`). The VST3's outputs are the copies of section 13.
+
+**The format shown.** The transport's mark is "AU" (`plugin_logo_au`, as the VST3's), and Help >
+About names the format in the version, `2026.1230.1116 (765756e, AU)`, the VST3's `, VST3`
+(`about::version_text`; the effects' too); the standalone's version is as it was.
+
+**Parameters.** The AU parameters have the CLAP ranges of stock nice-plug: a continuous
+`FloatParam` is 0..1, a stepped parameter 0..steps (the 303's Pattern 0..31, the PCF's Wave
+0..54, the Delay's Steps 0..31), a switch a Boolean; all have "Values Have Strings", so a host
+shows the plugin's text. auval prints min, default and max through that text (Shuffle "Minimum
+= 0, Default = 64, Maximum = 127"; Compressor Insert "Off" .. "Channel 4"). REAPER 7.86: 0..1
+with our text ('64', '100'), the stepped ones with our text ('A1', '24', '3'), the switches with
+REAPER's own 'on'/'off' (the VST3's are our 'On'/'Off'). The AU parameter ids are the CLAP
+ids (nice-plug's hashes of the string ids, as the VST3 ones), and the AU order is their sorted
+order (clap-wrapper's default; stock nice-plug cannot answer the
+`clap.plugin-auv2-param-ordering/0` extension), not the VST3 list's order. Logic Pro's
+automation lanes show the plugin's text (0..127, On/Off, A1, A2; the user, 2026-12-30); GarageBand
+was not checked.
+
+**State.** clap-wrapper keeps the AU state (`kAudioUnitProperty_ClassInfo`) as a dictionary
+with the type, subtype, manufacturer and version, and the CLAP state under `data`: nice-plug's
+CLAP state, a u64 length and then the same JSON document as the VST3 state (section 5), so the
+song, the mod, the patterns and the parameters are saved as in the VST3. The state's own
+migration (`filter_state`) applies the same way.
+
+**auval** (`auval -strict -v`, macOS 15.6, auval 1.10.0, 2026-12-04): all five pass. Warnings:
+the effects do not support the recommended properties Tail Time and Bypass Effect (the Delay's
+echoes continue after its input stops; whether a host stops calling it before they end is
+the user's Logic check), and "AU implements MusicDeviceMIDIEvent but is of type 'aufx'"
+(clap-wrapper's base class gives every unit a MIDI entry).
+
+**Checked in REAPER** (7.86, arm64; the component in `~/Library/Audio/Plug-Ins/Components`):
+- the five appear in REAPER's AU list ("AUi: OpenRB-338 (OpenRB-338)", "AU: OpenRB-338 PCF
+  (OpenRB-338)", ...) and insert;
+- AU twins of `tests/reaper/outputs_routed.vst3.RPP` (a host-synced song, the four device
+  outputs routed to stem tracks) with the same plugin state and pin map, rendered with
+  `-renderproject` and compared sample by sample with the VST3 render: the Mix and the 303-1,
+  303-2 and 808 stems identical; with the four AU effects on the stems against the four VST3
+  effects (PCF, Distortion, Delay, Compressor at their defaults) the same. The 909 stem differs
+  in samples where the VST3 render is 0.0 and the AU render below 5.5e-17 (a quarter of them
+  denormal): REAPER runs the VST3 with flush-to-zero and the AU without, and the 909 bus decays
+  into the denormal range; nothing above 1e-16 differs, and the Mix (int16 steps) is identical
+  (that the plugin's output depends on the host's mode at all is task-372);
+- the editors open (`TrackFX_Show`: the instrument's at 656x532, the PCF's at 480x387, the size
+  log). The resize by the grip and how the editor looks were not checked (no mouse or screen
+  capture for the agent): the user's check.
+
+### 15.3 Building
+
+`cargo xtask au [--release | --profile P] [--target T] [--locked]` (macOS only;
+`xtask/src/main.rs`):
+1. `cargo build -p orb-plugin --features orb-plugin/au` with the given options (only orb-plugin
+   compiles again after a VST3 build);
+2. the library as the bundle `target/au/<target>/OpenRB-338.clap` (`Info.plist`, `PkgInfo`),
+   signed ad hoc;
+3. CMake on `crates/orb-plugin/au/CMakeLists.txt` in `target/au/<target>/build` (Ninja when
+   installed, else Make; Release; `CMAKE_OSX_ARCHITECTURES` of the target;
+   `CMAKE_OSX_DEPLOYMENT_TARGET` `MACOSX_DEPLOYMENT_TARGET` or 11.0, as the app), then its
+   build: clap-wrapper's build helper loads the CLAP, reads the codes and writes the
+   `Info.plist` and the entry points, and the wrapper links against Apple's AudioUnitSDK;
+4. the component copied to `target/bundled/OpenRB-338.component` with clap-wrapper's generated
+   `Info.plist` put in place (clap-wrapper copies it in a PRE_BUILD step, but a second CMake
+   configure writes CMake's default bundle plist and a build that relinks nothing does not copy
+   it back: a component without `AudioComponents`, which the registry ignores, seen on the
+   second `cargo xtask au`) and the CLAP just built put in place of the embedded one (CMake
+   embeds it only when it links the component, so a rebuild kept the old plugin, task-393),
+   signed ad hoc as a whole (the linker's signature predates the
+   embedded CLAP), then `codesign --verify --strict --deep`.
+
+**The other architecture** (`--target` not this Mac's; the release builds the arm64 packages on an
+Intel Mac). clap-wrapper runs its build helper during the build, and the helper loads the CLAP,
+which an Intel Mac cannot do with an arm64 one. So the xtask then also builds the CLAP for the
+host (`target/au/<target>/host/`), which the helper reads, builds the CMake project for both
+architectures, embeds the target's CLAP and cuts the component's library down to the target's
+architecture (`lipo -thin`). Tried on 2026-12-30 on an Apple Silicon Mac for x86_64: both
+libraries are x86_64 only, and the `Info.plist` equals the arm64 build's but for the version. The
+arm64 build on an Intel Mac has not run yet: the next release run is its first.
+
+**The sources** are fetched by CMake (FetchContent) as release archives pinned by SHA-256, so a
+build is reproducible and fails on any change: clap-wrapper v0.18.0 (commit c3a2531), the CLAP
+SDK 1.2.10 and AudioUnitSDK-1.1.0, the SDK versions clap-wrapper 0.18.0 itself pins. clap-wrapper's
+own downloader (CPM) is off. A vendored copy was not taken: three repositories (clap-wrapper
+alone carries fmt and its VST3, AAX and standalone code) for a macOS-only build step, with no
+gain in reproducibility over a hash-checked archive. The first build needs the network (about
+3 MB); later ones use the build folder's copy.
+
+**Testing.** `src/au.rs`'s tests (the codes, the descriptors, the two factories through the
+entry), `tests/exports.rs` (no CLAP entry in the VST3 library), xtask's tests (the date and the
+options), and `scripts/validate-au.sh`: it installs the component into
+`~/Library/Audio/Plug-Ins/Components` (replacing one of the same name), restarts the
+`AudioComponentRegistrar` so the registry sees it, and runs `auval -strict -v` on the five;
+`ci.yml`'s job `au` runs it on macos-15-intel after `cargo xtask au --release --locked`.
+Packaging and installing: docs/building.md, "The plugin".

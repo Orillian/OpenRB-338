@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Checks the plugin .pkg's preinstall script (scripts/pkg/preinstall, task-278) without
+# Checks the plugin .pkg's preinstall scripts (scripts/pkg/preinstall, task-278, and
+# scripts/pkg/preinstall-au, task-366) without
 # installing anything: it runs the script against a scratch "volume" in a temporary folder
 # (the script's $3) with a stand-in pkgutil first on PATH, and asserts that
 #   - the old OpenRB-338.vst3 and OpenRB-338.clap are gone,
 #   - every other file in the VST3 and CLAP folders (and the folders) is still there,
-#   - the receipt of the old CLAP package is forgotten (pkgutil --forget the identifier).
+#   - the receipt of the old CLAP package is forgotten (pkgutil --forget the identifier),
+#   - preinstall-au removes the old OpenRB-338.component and nothing else in Components.
 # It also runs the script on a volume with none of the bundles (a fresh Mac). No /Library is
 # read or written. Runs on macOS and Linux (CI: ci.yml).
 #
@@ -54,5 +56,22 @@ exit 1
 EOF
 PATH=$tmp/bin:$PATH sh "$script" "" "" "$fresh" || fail "the script failed on a fresh volume"
 [ -z "$(ls -A "$fresh")" ] || fail "the script created something on a fresh volume"
+
+# the Audio Units' package
+au_script=$root/scripts/pkg/preinstall-au
+auvol=$tmp/auvol
+comp=$auvol/Library/Audio/Plug-Ins/Components
+mkdir -p "$comp/OpenRB-338.component/Contents/MacOS" "$comp/Other.component" \
+    "$comp/OpenRB-338.component.keep"
+touch "$comp/OpenRB-338.component/Contents/MacOS/OpenRB-338" "$comp/note.txt"
+sh "$au_script" "" "" "$auvol" || fail "preinstall-au failed"
+[ ! -e "$comp/OpenRB-338.component" ] || fail "the old component is still there"
+[ -d "$comp/Other.component" ] || fail "another Audio Unit was removed"
+[ -d "$comp/OpenRB-338.component.keep" ] || fail "a sibling of the component was removed"
+[ -f "$comp/note.txt" ] || fail "a file in the Components folder was removed"
+aufresh=$tmp/aufresh
+mkdir "$aufresh"
+sh "$au_script" "" "" "$aufresh" || fail "preinstall-au failed on a fresh volume"
+[ -z "$(ls -A "$aufresh")" ] || fail "preinstall-au created something on a fresh volume"
 
 echo "pkg scripts: all passed"

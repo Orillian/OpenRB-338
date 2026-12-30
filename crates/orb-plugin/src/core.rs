@@ -280,6 +280,9 @@ struct Engine {
     mapping: StandardMapping,
     actions: Vec<Timed<Action>>,
     shared: Arc<Shared>,
+    /// The block's taps with the routed outputs silenced ([`Core::exclusive_outputs`]);
+    /// `None`: the outputs are copies.
+    exclusive: Option<Box<[f32]>>,
 }
 
 impl Engine {
@@ -683,15 +686,20 @@ impl Blocks for Engine {
         self.audio.drain();
         self.modes();
         self.sync();
-        self.route();
+        let bits = self.route();
         self.audio.render_call();
         self.blocks += 1;
         self.mapping.follow(self.audio.last_snapshot());
         BlockOut {
             main: self.audio.output(),
             // enabled by `Core::new`; the preview's aux outputs are silent (task-358)
-            taps: match self.audio.taps() {
-                Some(t) if !self.preview => t,
+            taps: match (self.audio.taps(), &mut self.exclusive) {
+                (Some(t), Some(own)) if !self.preview => {
+                    own.copy_from_slice(t);
+                    crate::routing::silence_routed(own, bits);
+                    &own[..]
+                }
+                (Some(t), None) if !self.preview => t,
                 _ => &[0.0; TAP_WIDTH * BLOCK],
             },
         }
@@ -706,12 +714,13 @@ impl Engine {
     /// not changed. A channel the current song's last block left out of the Mix enters the
     /// preview at its gains' targets ([`orb_engine::frame::Frame::snap_gains`]), not gliding
     /// from the gains it froze (quirk Q-6). Outside the preview the routing applies as before,
-    /// so a channel out of the Mix freezes its gains where the preview left them.
-    fn route(&mut self) {
+    /// so a channel out of the Mix freezes its gains where the preview left them. Returns the
+    /// routing's bits the block renders with.
+    fn route(&mut self) -> u32 {
         if !self.preview {
-            let r = OutputRouting::from_bits(self.shared.routing_bits());
-            self.audio.set_routing(r);
-            return;
+            let bits = self.shared.routing_bits();
+            self.audio.set_routing(OutputRouting::from_bits(bits));
+            return bits;
         }
         let frame = &mut self.audio.current_mut().frame;
         for c in 0..frame.routing.to_mix.len() {
@@ -719,7 +728,9 @@ impl Engine {
                 frame.snap_gains(c);
             }
         }
-        self.audio.set_routing(OutputRouting::default());
+        let all = OutputRouting::default();
+        self.audio.set_routing(all);
+        all.to_bits()
     }
 }
 
@@ -838,11 +849,21 @@ impl Core {
                 mapping,
                 actions: Vec::with_capacity(ACTIONS),
                 shared,
+                exclusive: None,
             },
             out,
             rate,
             frames: 0,
         }
+    }
+
+    /// Makes the aux outputs exclusive (the Audio Unit, task-393; called at the activation, on
+    /// the main thread): an output is silent while its box in Options > Output Routing is
+    /// checked ([`crate::routing::silence_routed`]). Logic Pro plays every output that has no
+    /// aux channel strip through the instrument's own strip, on top of the Mix, so the VST3's
+    /// copies sounded two or three times there.
+    pub fn exclusive_outputs(&mut self) {
+        self.engine.exclusive = Some(vec![0.0; TAP_WIDTH * BLOCK].into_boxed_slice());
     }
 
     /// The host rate.

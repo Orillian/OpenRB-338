@@ -988,6 +988,12 @@ fn options_output_routing_fits_the_smallest_window_and_sets_the_routing() {
     for w in header[2].split(' ') {
         assert!(all.contains(w), "{w} of the header in {all}");
     }
+    assert!(
+        !h.texts
+            .iter()
+            .any(|t| t == orb_ui::routing_window::HEADER_AU),
+        "the Audio Unit's line is not in the VST3"
+    );
     // the tooltip: the VST3 bus index; a Delay box's, where its echoes go
     let lt = tr808[2].1;
     let rc = tr909[10].1;
@@ -2033,6 +2039,8 @@ impl GuiContextInner for ApiHost {
 fn the_format_follows_the_wrappers_plugin_api() {
     for (api, want) in [
         (PluginApi::Vst3, Some(PluginFormat::Vst3)),
+        // the Audio Unit is the CLAP build wrapped (task-366)
+        (PluginApi::Clap, Some(PluginFormat::Au)),
         (PluginApi::Standalone, None),
     ] {
         let gui = GuiContext::new(Arc::new(ApiHost(api)));
@@ -2056,7 +2064,10 @@ fn the_about_window_has_a_copy_version_button() {
     let r = orb_ui::about::copy_button_rect(&h.ctx).expect("the button is drawn");
     assert!(h.copied.is_empty());
     h.click(r.center());
-    assert_eq!(h.copied, vec![orb_ui::about::VERSION.to_string()]);
+    // task-393: with the plugin's format
+    let want = orb_ui::about::version_text(Some(PluginFormat::Vst3));
+    assert_eq!(h.copied, vec![want.clone()]);
+    assert!(h.texts.iter().any(|t| *t == format!("Version {want}")));
 }
 
 // ---- task-384: a drag is one host gesture -------------------------------------------------

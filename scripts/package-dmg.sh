@@ -70,11 +70,12 @@ the developer cannot be verified"). Pick one:
   - Any version, in Terminal:
         xattr -dr com.apple.quarantine /Applications/OpenRB-338.app
 
-The plugin (a VST 3 instrument for a DAW) is not in this image: it comes as a separate
-installer, OpenRB-338-Plugins-$version-$target.pkg, from the same release. It is unsigned too
-(open it as the app above); it installs OpenRB-338.vst3 for all users into
-/Library/Audio/Plug-Ins/VST3, and its first page says how to open it and how to remove the
-plugin (delete that bundle).
+The plugins (the instrument and four effects for a DAW, as VST 3 and as Audio Units for Logic
+Pro and GarageBand) are not in this image: they come as a separate installer,
+OpenRB-338-Plugins-$version-$target.pkg, from the same release. It is unsigned too (open it as
+the app above); it installs OpenRB-338.vst3 into /Library/Audio/Plug-Ins/VST3 and
+OpenRB-338.component into /Library/Audio/Plug-Ins/Components for all users, and its first page
+says how to open it and how to remove the plugins (delete those bundles).
 
 The command line tool orb is inside the app, with its player orb-play next to it ("orb play" runs
 it from orb's own folder, through the link too). To use it from a terminal:

@@ -4,7 +4,7 @@
 //! ```text
 //! cargo run --release -p orb-plugin --example editor_preview -- [SONG.rbs] [--size WxH]
 //!     [--ppp S] [--host-playing] [--midi] [--note CH,NOTE,VEL]... [--mode latch|gate|note]
-//!     [--preview] [--idle] [--click X,Y]... [--scroll Y]
+//!     [--preview] [--idle] [--au] [--click X,Y]... [--scroll Y]
 //!     [--screenshot OUT.png]
 //! ```
 //!
@@ -72,6 +72,8 @@ struct Args {
     preview: bool,
     /// `--idle`: the harness asks for no frames itself (for measuring the panel's own repaints).
     idle: bool,
+    /// `--au`: the host reports the Audio Unit's API (task-393), not the VST3's.
+    au: bool,
     clicks: Vec<egui::Pos2>,
     /// `--scroll Y`: scroll the window under the pointer down by Y points, after the clicks.
     scroll: f32,
@@ -92,6 +94,7 @@ fn args() -> Args {
         mode: None,
         preview: false,
         idle: false,
+        au: false,
         clicks: Vec::new(),
         scroll: 0.0,
         shot: None,
@@ -125,6 +128,7 @@ fn args() -> Args {
             }
             "--preview" => a.preview = true,
             "--idle" => a.idle = true,
+            "--au" => a.au = true,
             "--click" => {
                 let v = it.next().expect("--click X,Y");
                 let (x, y) = v.split_once(',').expect("--click X,Y");
@@ -278,7 +282,12 @@ impl eframe::App for Preview {
 fn main() -> eframe::Result {
     let a = args();
     let params = Arc::new(OrbParams::new());
-    let host = GuiContext::new(Arc::new(Host(PluginApi::Vst3)));
+    let api = if a.au {
+        PluginApi::Clap
+    } else {
+        PluginApi::Vst3
+    };
+    let host = GuiContext::new(Arc::new(Host(api)));
     let core = instance::core(&params, 44100);
     let mut app = editor_app(params.clone(), host, Settings::load());
     if let Some(song) = &a.song {

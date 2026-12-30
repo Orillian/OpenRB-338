@@ -1,0 +1,10 @@
+#!/bin/sh
+# The preinstall script of the Audio Units' component package in the plugin .pkg
+# (scripts/package-pkg.sh, task-366; tested by scripts/test-pkg-scripts.sh). $3 is the target
+# volume ("/" for the startup disk).
+#
+# The old OpenRB-338.component goes, and ONLY that bundle (never the Components folder, which
+# holds other vendors' plugins), so an upgrade leaves no stale file inside it.
+vol=${3:-/}
+rm -rf "$vol/Library/Audio/Plug-Ins/Components/OpenRB-338.component"
+exit 0

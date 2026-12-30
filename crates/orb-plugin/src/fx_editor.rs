@@ -23,9 +23,10 @@ use nice_plug_egui::{
     EguiEditorState, EguiNiceSettings, Frame, KeyCapture, NiceEguiApp, RepaintNotifier,
     create_egui_editor,
 };
+use orb_ui::embed::PluginFormat;
 use orb_ui::fx_view::FxView;
 
-use crate::editor::{HostRoute, OrbHandle, RepaintClock, guard};
+use crate::editor::{HostRoute, OrbHandle, RepaintClock, format_of, guard};
 use crate::fx::{Effect, FxParams};
 use crate::gesture::Gestures;
 use crate::params;
@@ -203,6 +204,8 @@ pub struct FxApp {
     notifier: RepaintNotifier,
     clock: Option<RepaintClock>,
     gestures: Option<Gestures<FxParams>>,
+    /// The plugin's format, the About window's.
+    format: Option<PluginFormat>,
     view: Option<FxView>,
     /// The way to the host's resize request (`None`: the window resizes itself).
     route: Option<HostRoute>,
@@ -217,6 +220,7 @@ impl FxApp {
             notifier: RepaintNotifier::new(),
             clock: None,
             gestures: None,
+            format: None,
             view: None,
             route: None,
             scale: None,
@@ -225,6 +229,7 @@ impl FxApp {
 
     /// The host's context, through which the parameters are set.
     pub fn set_gui(&mut self, gui: GuiContext) {
+        self.format = format_of(gui.plugin_api());
         self.gestures = Some(Gestures::new(self.params.clone(), gui));
     }
 
@@ -233,6 +238,9 @@ impl FxApp {
     pub fn show(&mut self, ui: &mut egui::Ui) {
         if self.view.is_none() {
             self.view = view(self.params.effect);
+            if let Some(v) = &mut self.view {
+                v.set_format(self.format);
+            }
         }
         self.frame(ui);
     }

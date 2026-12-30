@@ -45,8 +45,24 @@ fn play(
     buf: usize,
     connected: impl Into<Connected>,
 ) -> Out {
-    let connected = connected.into().0;
+    play_core(p, activate(p, rate), frames, buf, connected)
+}
+
+/// [`play`] with the Audio Unit's exclusive outputs (task-393), every bus connected.
+fn play_au(p: &OrbParams, rate: u32, frames: usize, buf: usize) -> Out {
     let mut core = activate(p, rate);
+    core.exclusive_outputs();
+    play_core(p, core, frames, buf, [true; AUX_OUTPUTS])
+}
+
+fn play_core(
+    p: &OrbParams,
+    mut core: Core,
+    frames: usize,
+    buf: usize,
+    connected: impl Into<Connected>,
+) -> Out {
+    let connected = connected.into().0;
     let (mut l, mut r) = (vec![0f32; frames], vec![0f32; frames]);
     let mut buses = vec![vec![0f32; frames]; 2 * AUX_OUTPUTS];
     let values = p.values();
@@ -276,6 +292,46 @@ fn a_drum_instrument_out_of_its_bus_keeps_its_own_output() {
         assert_eq!(p.routing(), OutputRouting::from_bits(bits_on));
     }
     assert!(tried >= 4, "{tried} drum outputs sound");
+}
+
+/// task-393: the Audio Unit's outputs. With every box checked all 26 are silent and the Mix is
+/// the VST3's; an unchecked box gives its output the VST3's signal and no other; so every
+/// sound is on one output. At 44.1 kHz and resampled.
+#[test]
+fn the_audio_units_outputs_are_silent_until_unchecked() {
+    for rate in [44_100, 48_000] {
+        let frames = rate as usize;
+        let p = with_song("full_mix");
+        let base = play(&p, rate, frames, 512, [true; AUX_OUTPUTS]);
+        let au = play_au(&p, rate, frames, 512);
+        assert!(peak(&au.mix) > 0.05);
+        assert_eq!(bits(&base.mix), bits(&au.mix));
+        for (k, b) in au.buses.iter().enumerate() {
+            assert!(b.iter().all(|&x| x == 0.0), "rate {rate}: bus {k}");
+        }
+        // the 303-1 and the 909 out of the Mix, the first sounding 808 instrument out of its bus
+        let drum = (TAP_808..15)
+            .find(|&k| peak(&base.buses[k]) > 0.01)
+            .unwrap();
+        let off = [0, 3, drum];
+        let on = off
+            .iter()
+            .fold(OutputRouting::default().to_bits(), |b, k| b & !(1 << k));
+        p.set_routing(OutputRouting::from_bits(on));
+        let vst3 = play(&p, rate, frames, 512, [true; AUX_OUTPUTS]);
+        for buf in [512, 100] {
+            let au = play_au(&p, rate, frames, buf);
+            assert_eq!(bits(&vst3.mix), bits(&au.mix));
+            for (k, b) in au.buses.iter().enumerate() {
+                if off.contains(&k) {
+                    assert!(peak(b) > 0.01, "rate {rate}: bus {k} sounds");
+                    assert_eq!(bits(b), bits(&vst3.buses[k]), "rate {rate}: bus {k}");
+                } else {
+                    assert!(b.iter().all(|&x| x == 0.0), "rate {rate}: bus {k}");
+                }
+            }
+        }
+    }
 }
 
 /// task-358: `frames` more host frames of `core` in buffers of `buf` frames, every bus

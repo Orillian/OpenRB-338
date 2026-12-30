@@ -5,6 +5,7 @@
 use egui::{self, Context, Key, Modifiers, RichText};
 
 use crate::app::{self, App};
+use crate::embed::PluginFormat;
 use crate::logo_anim::{self, LOGO_H, LOGO_W};
 use crate::palette::INK_DIM;
 
@@ -49,6 +50,15 @@ pub const COLLECTIONS: [(&str, &str); 2] = [
 /// The version: `YYYY.MMDD.HHMM (<[dev-]hash[-dirty]>)` (`src/version.rs`).
 pub const VERSION: &str = env!("ORB_UI_VERSION");
 
+/// The version the About window shows and copies: [`VERSION`], in a plugin with its format
+/// (task-393), `2026.1230.1116 (765756e, AU)`.
+pub fn version_text(format: Option<PluginFormat>) -> String {
+    match (format, VERSION.strip_suffix(')')) {
+        (Some(f), Some(v)) => format!("{v}, {})", f.name()),
+        _ => VERSION.to_string(),
+    }
+}
+
 /// The side of the copy button, a text line's height.
 const COPY_SIZE: f32 = 14.0;
 /// How long the check mark shows after a copy.
@@ -75,9 +85,9 @@ pub fn copy_confirmation_shows(ctx: &Context) -> bool {
 }
 
 /// The icon-only copy button (task-279): two overlapping sheets, a check mark for 1.5 s after a
-/// click, a "Copy version" tooltip. A click copies `VERSION` through `ctx.copy_text`, which
+/// click, a "Copy version" tooltip. A click copies `version` through `ctx.copy_text`, which
 /// egui-baseview also writes to the system clipboard in the plugin.
-fn copy_button(ui: &mut egui::Ui) {
+fn copy_button(ui: &mut egui::Ui, version: &str) {
     let (rect, resp) =
         ui.allocate_exact_size(egui::vec2(COPY_SIZE, COPY_SIZE), egui::Sense::click());
     let ctx = ui.ctx().clone();
@@ -85,7 +95,7 @@ fn copy_button(ui: &mut egui::Ui) {
     let now = ctx.input(|i| i.time);
     let at_id = copy_data_id().with("at");
     if resp.clicked() {
-        ctx.copy_text(VERSION.to_string());
+        ctx.copy_text(version.to_string());
         ctx.data_mut(|d| d.insert_temp(at_id, now));
     }
     let since = copied_since(&ctx, now);
@@ -165,17 +175,25 @@ impl App {
             self.about_start = Some(now);
         }
         let t = logo_anim::time_now(now, self.about_start.filter(|_| self.logo_anim));
-        if !window(ctx, self.about_id(), NAME, t) {
+        let format = self.plugin.as_ref().and_then(|p| p.embed.format());
+        if !window(ctx, self.about_id(), NAME, format, t) {
             self.about_open = false;
         }
     }
 }
 
 /// The About window of the program `name` ("OpenRB-338", or an effect plugin's name, task-351)
-/// at the logo animation's time `t` (`None`: its final state), with the window id `id`; false
-/// when its close button was clicked.
-pub fn window(ctx: &Context, id: egui::Id, name: &str, t: Option<f32>) -> bool {
+/// at the logo animation's time `t` (`None`: its final state), with the window id `id`, in a
+/// plugin of `format` (`None`: no plugin); false when its close button was clicked.
+pub fn window(
+    ctx: &Context,
+    id: egui::Id,
+    name: &str,
+    format: Option<PluginFormat>,
+    t: Option<f32>,
+) -> bool {
     let mut open = true;
+    let version = version_text(format);
     // centered the way File > Info is (info.rs): pivot, default place, an id per open
     egui::Window::new(format!("About {name}"))
         .id(id)
@@ -223,8 +241,8 @@ pub fn window(ctx: &Context, id: egui::Id, name: &str, t: Option<f32>) -> bool {
             line(ui, ROW0, &|ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.label(RichText::new(format!("Version {VERSION}")).color(INK_DIM));
-                    copy_button(ui);
+                    ui.label(RichText::new(format!("Version {version}")).color(INK_DIM));
+                    copy_button(ui, &version);
                 });
             });
             line(ui, ROW0 + 22.0, &|ui| {
@@ -250,6 +268,16 @@ mod tests {
     use super::*;
     use crate::art;
     use crate::logo_anim::LOGO_PART;
+
+    /// task-393: a plugin's version names its format; the app's is [`VERSION`] itself.
+    #[test]
+    fn a_plugins_version_names_its_format() {
+        assert_eq!(version_text(None), VERSION);
+        let v = VERSION.strip_suffix(')').unwrap();
+        assert_eq!(version_text(Some(PluginFormat::Au)), format!("{v}, AU)"));
+        let vst3 = version_text(Some(PluginFormat::Vst3));
+        assert_eq!(vst3, format!("{v}, VST3)"));
+    }
 
     /// The About window shows the panel's own wordmark part, at its aspect ratio.
     #[test]

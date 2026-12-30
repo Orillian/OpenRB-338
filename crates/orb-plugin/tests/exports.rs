@@ -445,6 +445,15 @@ unsafe fn vst3_first_note(
     (l, r)
 }
 
+/// CLAP is not shipped (task-278): the VST3 library has no CLAP entry. Only the AU build's
+/// library, built with the feature `au`, has one (task-366, `src/au.rs`).
+#[test]
+fn the_vst3_library_has_no_clap_entry() {
+    let lib = load();
+    assert!(unsafe { lib.get::<*const u8>(b"clap_entry\0") }.is_err());
+    assert!(unsafe { lib.get::<*const u8>(b"GetPluginFactory\0") }.is_ok());
+}
+
 #[test]
 fn the_vst3_factory_has_the_identity() {
     use vst3::Steinberg::{

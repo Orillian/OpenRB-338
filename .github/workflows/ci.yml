@@ -127,6 +127,22 @@ jobs:
       - run: scripts/validate-plugin.sh
       - run: scripts/test-pkg-scripts.sh
 
+  au:
+    # The Audio Units (task-366, docs/plugin.md section 15): `cargo xtask au` builds orb-plugin
+    # with its feature `au` and wraps the CLAP with clap-wrapper (CMake; clap-wrapper, the CLAP
+    # SDK and Apple's AudioUnitSDK are pinned archives checked by SHA-256), then Apple's auval
+    # (scripts/validate-au.sh) validates all five after installing the component for the
+    # runner's user. macOS only; the Linux and Windows jobs do not build it.
+    name: Audio Units and auval (macos-15-intel)
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: au
+      - run: cargo xtask au --release --locked
+      - run: scripts/validate-au.sh
+
   wasm:
     # The web engine (task-169, docs/building.md "The wasm build"): orb-engine, rbs and rbm build
     # for wasm32-unknown-unknown, and the corpus sets that need no external input (diag, app,

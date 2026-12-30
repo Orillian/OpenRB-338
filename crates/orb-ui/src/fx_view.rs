@@ -25,7 +25,7 @@ use egui::{CursorIcon, Id, Rect, Sense, Ui, Vec2};
 use crate::app::{ResizeTrack, View, flush_part_textures};
 use crate::art::PartSet;
 use crate::controller::{Aux, begin_input, control_input};
-use crate::embed::{Lit, MENU_H, corner_rect, paint_grip};
+use crate::embed::{Lit, MENU_H, PluginFormat, corner_rect, paint_grip};
 use crate::model::{Event, Panel};
 use crate::skin::svg::SvgSkin;
 use crate::skin::{Frame, Skin};
@@ -94,6 +94,8 @@ pub fn section_table(table: &str, section: &str) -> Option<String> {
 pub struct FxView {
     /// The plugin's name ("OpenRB-338 PCF"), the About window's.
     name: String,
+    /// The plugin's format, which the About window's version names.
+    format: Option<PluginFormat>,
     skin: SvgSkin,
     panel: Panel,
     about_open: bool,
@@ -116,6 +118,7 @@ impl FxView {
         let skin = SvgSkin::new(&table, PartSet::embedded().clone())?;
         Ok(FxView {
             name: name.to_string(),
+            format: None,
             skin,
             panel: Panel::new(),
             about_open: false,
@@ -126,6 +129,11 @@ impl FxView {
             resize: None,
             track: ResizeTrack::default(),
         })
+    }
+
+    /// Sets the plugin's format.
+    pub fn set_format(&mut self, format: Option<PluginFormat>) {
+        self.format = format;
     }
 
     /// Adds a switch to the Options menu (the menu is shown when there is one).
@@ -330,7 +338,7 @@ impl FxView {
         if self.about_open {
             let id = crate::about::about_window_id(self.about_serial);
             let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-            if escape || !crate::about::window(&ctx, id, &self.name, None) {
+            if escape || !crate::about::window(&ctx, id, &self.name, self.format, None) {
                 self.about_open = false;
             }
         }

@@ -158,5 +158,15 @@ p=OpenRB-338.vst3
 [ -e "$target_dir/bundled/$p" ] || { echo "the bundler made no $p" >&2; exit 1; }
 # -R: a bundle is a folder (cp -R keeps a macOS bundle's signature files)
 cp -R "$target_dir/bundled/$p" "$plugin_dir/$p"
-echo "bundled the plugin -> $plugin_dir"
+# The Audio Units (task-366; docs/plugin.md section 15), macOS only: the xtask builds the
+# library again with the feature `au` (only orb-plugin recompiles; after the VST3 bundle was
+# laid out, so the VST3 holds no CLAP entry) and wraps it with clap-wrapper (CMake; the pinned
+# sources are fetched on the first run) into OpenRB-338.component, signed ad hoc.
+if [ "$os" = macos ]; then
+    (cd "$root" && cargo xtask au --profile "$profile" --locked --target "$target")
+    p=OpenRB-338.component
+    [ -e "$target_dir/bundled/$p" ] || { echo "the xtask made no $p" >&2; exit 1; }
+    cp -R "$target_dir/bundled/$p" "$plugin_dir/$p"
+fi
+echo "bundled the plugins -> $plugin_dir"
 echo "built $target -> $bin_dir"

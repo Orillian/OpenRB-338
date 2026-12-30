@@ -56,6 +56,16 @@ pub const DEFAULT_SIZE: (u32, u32) = (
     PANEL_H as u32 + MENU_H as u32 + 2 * MARGIN_Y as u32,
 );
 
+/// The plugin format of nice-plug's wrapper in use: its CLAP API is the Audio Unit's
+/// (`src/au.rs`; no CLAP is shipped), and a standalone has none.
+pub fn format_of(api: PluginApi) -> Option<PluginFormat> {
+    match api {
+        PluginApi::Vst3 => Some(PluginFormat::Vst3),
+        PluginApi::Clap => Some(PluginFormat::Au),
+        PluginApi::Standalone => None,
+    }
+}
+
 /// The engine frames after which the panel takes the engine's values again after it set a
 /// parameter: the host passes the change to `process` in its next buffer, so this is longer
 /// than any buffer a host uses (8192 frames, 186 ms).
@@ -1404,13 +1414,9 @@ impl Embed for EditorEmbed {
     }
 
     /// The wrapper in use tells: nice-plug's
-    /// `GuiContext::plugin_api` is `Vst3` in the VST3 wrapper's editor (wrapper/vst3/context.rs);
-    /// no logo in a standalone.
+    /// `GuiContext::plugin_api` ([`format_of`]).
     fn format(&self) -> Option<PluginFormat> {
-        match self.gui.plugin_api() {
-            PluginApi::Vst3 => Some(PluginFormat::Vst3),
-            _ => None,
-        }
+        format_of(self.gui.plugin_api())
     }
 
     fn set_mode(&mut self, mode: PluginMode) {

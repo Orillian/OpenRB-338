@@ -44,7 +44,8 @@ and Windows.
   Edit menu).
 - **Song Editor:** the patterns of the four sections on a timeline: paint, move, copy and erase
   bars, set the song position and the loop, mute and solo.
-- **A VST 3 instrument plugin** with the same engine and panel (see The plugin below).
+- **An instrument plugin** (VST 3, and Audio Unit on macOS) with the same engine and panel (see
+  The plugin below).
   Besides the Mix it has outputs for the 303-1, 303-2, 808 and 909, tapped like ReBirth's
   ReWire channels, after each channel's effects and before its level and pan.
 - **`orb`, a command-line tool,** to work with songs and mods from the terminal:
@@ -64,8 +65,8 @@ and Windows.
 
 ## Not implemented
 
-- ReWire, and MIDI input or sync in the standalone application (the VST 3 plugin below takes
-  the MIDI of its host).
+- ReWire, and MIDI input or sync in the standalone application (the plugin below takes the
+  MIDI of its host).
 - Mod themes other than the classic panel: a mod's panel art is drawn as it is, with no
   higher-resolution sets.
 - The original's other Edit menu functions on patterns (clear, shift, randomize and the like).
@@ -74,9 +75,11 @@ and Windows.
 
 ## The plugin
 
-OpenRB-338 also comes as an instrument plugin in the VST 3 format (`OpenRB-338.vst3`), with the
-same engine and panel inside a DAW, and ReBirth's four effects come as effect plugins of their own
-in the same bundle (OpenRB-338 PCF, Distortion, Delay and Compressor). Quick start step 2
+OpenRB-338 also comes as an instrument plugin with the same engine and panel inside a DAW, and
+ReBirth's four effects come as effect plugins of their own (OpenRB-338 PCF, Distortion, Delay and
+Compressor). The formats are VST 3 (`OpenRB-338.vst3`; macOS, Windows and Linux) and Audio Unit
+(`OpenRB-338.component`; macOS, for Logic Pro and other Audio Unit hosts); each file holds all
+five plugins. Quick start step 2
 installs it;
 [docs/plugin_usage.md](docs/plugin_usage.md) is the guide to its modes and MIDI mappings (also
 in the plugin: Help > Plugin Usage), and docs/plugin.md describes how it works.
@@ -103,12 +106,13 @@ in the plugin: Help > Plugin Usage), and docs/plugin.md describes how it works.
    - macOS: open the `.dmg` and drag OpenRB-338 to Applications. The image opens normally;
      macOS refuses the unsigned app the first time you start it (Open Anyway in System Settings >
      Privacy & Security on macOS 15, or right-click > Open on macOS 14 and older).
-     The plugin (a VST3 instrument) is a separate download,
+     The plugins (VST 3 and Audio Unit) are a separate download,
      `OpenRB-338-Plugins-<version>-<target>.pkg`: open it (it is unsigned, so right-click >
      Open, or Open Anyway in System Settings > Privacy & Security on macOS 15). It installs
      for all users (asks for an admin password) `OpenRB-338.vst3` into
-     `/Library/Audio/Plug-Ins/VST3`; to remove the plugin, delete that bundle. The Linux and macOS
-     archives hold the bundle in `plugins/`, and their `README.txt` lists the plugin folders.
+     `/Library/Audio/Plug-Ins/VST3` and `OpenRB-338.component` into
+     `/Library/Audio/Plug-Ins/Components`; to remove a plugin, delete its bundle. The Linux and
+     macOS archives hold the plugins in `plugins/`, and their `README.txt` lists the plugin folders.
    - Windows: run the installer. It can add `orb` to the PATH.
    - Linux: make the AppImage executable (`chmod +x OpenRB-338-*.AppImage`).
      It holds its own icon and menu entry: for a menu item, open it with an AppImage tool such

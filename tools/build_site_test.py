@@ -46,6 +46,8 @@ class Build(unittest.TestCase):
             self.assertEqual(json.loads(ld.group(1))["softwareVersion"], TAG[1:])
             self.assertIn(f"<loc>{site}</loc>", open(os.path.join(out, "sitemap.xml")).read())
             self.assertIn(f"releases/download/{TAG}/OpenRB-338-{TAG[1:]}-x64-setup.exe", page)
+            # the plugin guide of the release that the page offers, not of main
+            self.assertIn(f"/blob/{TAG}/docs/plugin_usage.md", page)
             for f in ("style.css", "app.js", "detect.js", "img/standalone.webp",
                       "img/plugin.webp", "img/logo.svg", "img/plate.webp", "img/og.jpg",
                       "fonts/Inter-Bold.woff", ".nojekyll", "schema/song-v1.json",

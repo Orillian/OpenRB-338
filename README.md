@@ -40,7 +40,9 @@ and Windows.
 - **Audio export** of the loop to WAV, FLAC or Ogg Vorbis.
 - **Plays from the computer keyboard:** program the synths and select patterns without a mouse
   (Help > Keyboard Shortcuts).
-- **Pattern commands:** cut, copy, paste and duplicate a pattern, with undo and redo (the
+- **MIDI input** (Options > MIDI Input): select and program patterns, turn the knobs and run the
+  transport from a MIDI keyboard or controller, with ReBirth's Standard MIDI Mapping.
+- **Pattern commands:** cut, copy, paste, duplicate and clear a pattern, with undo and redo (the
   Edit menu).
 - **Song Editor:** the patterns of the four sections on a timeline: paint, move, copy and erase
   bars, set the song position and the loop, mute and solo.
@@ -65,11 +67,11 @@ and Windows.
 
 ## Not implemented
 
-- ReWire, and MIDI input or sync in the standalone application (the plugin below takes the
-  MIDI of its host).
+- ReWire, and MIDI Clock sync in the standalone application (the plugin below follows its host).
 - Mod themes other than the classic panel: a mod's panel art is drawn as it is, with no
   higher-resolution sets.
-- The original's other Edit menu functions on patterns (clear, shift, randomize and the like).
+- The original's Edit menu commands that shift, randomize and alter patterns; the pattern editors
+  have their own shift buttons and randomizers.
 - The original's preferences and its Windows menu.
 - Export to AIFF (use WAV, FLAC or Ogg).
 

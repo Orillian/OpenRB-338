@@ -1,5 +1,5 @@
-//! Edit > Song Editor... (task-387, docs/ui_spec.md section 29): the window on a real
-//! `orb_player::Player` whose audio callback the test drives. The songs are compared as Save
+//! Edit > Song Editor (Experimental)... (task-387, docs/ui_spec.md section 29): the window on a
+//! real `orb_player::Player` whose audio callback the test drives. The songs are compared as Save
 //! writes them, byte for byte.
 
 use std::path::Path;

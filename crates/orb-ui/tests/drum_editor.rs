@@ -181,6 +181,14 @@ impl Harness {
             .center()
     }
 
+    /// Chooses pattern `n` (0..=31) in the pattern selector's pop-up.
+    fn pick(&mut self, n: u8) {
+        self.press("pattern");
+        self.frame(vec![]);
+        self.press(&pattern_name(n));
+        self.frame(vec![]);
+    }
+
     fn press(&mut self, name: &str) {
         let p = self.hit(name);
         self.click(p);
@@ -281,13 +289,7 @@ fn the_header_the_rows_and_the_window_that_does_not_resize() {
     let mut h = Harness::new();
     h.open_editor();
     for name in [
-        "A",
-        "B",
-        "C",
-        "D",
-        "number_prev",
-        "number",
-        "number_next",
+        "pattern",
         "Copy",
         "Paste",
         "Clear",
@@ -488,7 +490,7 @@ fn shift_clear_copy_paste_length_shuffle_and_their_undo() {
     let copied = h.app.clipboard.read().expect("copied");
     let p = orb_ui::pattern_json::parse(&copied).unwrap();
     assert_eq!((p.device, p.bytes), ("808", base.clone()));
-    h.press("B");
+    h.pick(8);
     assert_eq!(h.app.drum_editor(M).pattern, 8);
     h.press("Paste");
     assert_eq!(h.bytes(), base);
@@ -530,26 +532,18 @@ fn pattern_mode_selections_follow_each_other_both_ways() {
     let mut h = Harness::new();
     h.open_editor();
     assert!(!h.app.panel.transport.song_mode);
-    h.press("C");
+    h.pick(16);
     assert_eq!(h.app.panel.rows[ROW].pattern, 16);
     assert_eq!(h.app.drum_editor(M).pattern, 16);
-    // the arrows run A1..D8 and stop at the ends
-    h.press("number_next");
-    assert_eq!(h.app.drum_editor(M).pattern, 17);
-    assert_eq!(h.app.panel.rows[ROW].pattern, 17);
-    h.app.drum_editor_act(M, DrumAct::Select(7));
-    h.frame(vec![]);
-    h.press("number_next");
-    assert_eq!(h.app.drum_editor(M).pattern, 8, "A8 to B1");
-    assert_eq!(h.app.panel.rows[ROW].bank, 1);
-    h.app.drum_editor_act(M, DrumAct::Select(31));
-    h.frame(vec![]);
-    h.press("number_next");
-    assert_eq!(h.app.drum_editor(M).pattern, 31, "D8 stops");
-    h.app.drum_editor_act(M, DrumAct::Select(0));
-    h.frame(vec![]);
-    h.press("number_prev");
-    assert_eq!(h.app.drum_editor(M).pattern, 0, "A1 stops");
+    // any of A1..D8, across the banks; the current one changes nothing and the pop-up closes
+    for n in [7, 8, 31, 31, 0] {
+        h.pick(n);
+        h.calls(2);
+        assert_eq!(h.app.drum_editor(M).pattern, n);
+        assert_eq!(h.app.panel.rows[ROW].pattern, n);
+        assert_eq!(h.app.panel.rows[ROW].bank, n / 8);
+        assert!(h.app.drum_editor_hit(M, "A1").is_none(), "closed");
+    }
     // a panel selection moves the editor; the other rows do not
     h.select(ROW, 4);
     h.frame(vec![]);
@@ -568,8 +562,8 @@ fn song_mode_selections_follow_each_other_both_ways() {
     h.song_mode();
     // the editor shows the panel's selection, whatever the switch left it
     assert_eq!(h.app.drum_editor(M).pattern, h.app.panel.rows[ROW].pattern);
-    // the editor's bank and number select on the panel, as in pattern mode
-    h.press("B");
+    // the editor's selector selects on the panel, as in pattern mode
+    h.pick(8);
     h.app.drum_editor_act(M, DrumAct::Select(12));
     h.calls(2);
     assert_eq!(h.app.drum_editor(M).pattern, 12);
@@ -843,6 +837,11 @@ const M9: Machine = Machine::Tr909;
 /// The TR-909's row.
 const ROW9: usize = 3;
 
+/// A pattern's name, A1..D8.
+fn pattern_name(n: u8) -> String {
+    format!("{}{}", ['A', 'B', 'C', 'D'][usize::from(n / 8)], n % 8 + 1)
+}
+
 /// An empty 909 pattern of length 16 with `cells` (step, instrument, value) set.
 fn pattern909(cells: &[(usize, usize, u8)]) -> Vec<u8> {
     let mut b = vec![0u8; 194];
@@ -904,13 +903,7 @@ fn the_909_header_rows_and_entry_switch() {
     let mut h = Harness::on(M9);
     h.open_editor();
     for name in [
-        "A",
-        "B",
-        "C",
-        "D",
-        "number_prev",
-        "number",
-        "number_next",
+        "pattern",
         "Copy",
         "Paste",
         "Clear",
@@ -936,7 +929,7 @@ fn the_909_header_rows_and_entry_switch() {
     assert_eq!(h.app.drum_editor_entry_shown(M9), Some(Entry::Cycle));
     // the switch under the top row, over the grid
     let cycle = h.app.drum_editor_hit(M9, "Cycle").unwrap();
-    assert!(cycle.top() > h.app.drum_editor_hit(M9, "A").unwrap().bottom());
+    assert!(cycle.top() > h.app.drum_editor_hit(M9, "pattern").unwrap().bottom());
     assert!(cycle.bottom() < h.app.drum_editor_cell(M9, 1, 0).unwrap().top());
     let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W, PANEL_H + MENU_H));
     let w = h.app.drum_editor_window(M9).unwrap();
@@ -1344,7 +1337,7 @@ fn the_overlay_plays_only_with_the_panel_open_and_the_song_keeps_the_base() {
         assert_eq!(h.engine(p), h.over().unwrap());
         h.undo();
         // another pattern: the old one restored, the overlay on the new one
-        h.press("number_next");
+        h.pick(p + 1);
         h.settle();
         let q = h.app.drum_editor(m).pattern;
         assert_eq!(q, p + 1);
@@ -1399,9 +1392,9 @@ fn apply_is_one_undo_and_rests_until_a_change() {
         assert!(h.over().is_none());
         assert_eq!(h.engine(p), applied);
         // away and back, or Reroll, ends it
-        h.press("number_next");
+        h.pick(p + 1);
         h.settle();
-        h.press("number_prev");
+        h.pick(p);
         h.settle();
         assert_eq!(h.engine(p), h.over().expect("plays again"));
         h.press("apply");

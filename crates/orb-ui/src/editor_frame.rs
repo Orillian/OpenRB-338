@@ -1,14 +1,15 @@
 //! The frame the pattern editors share (task-280): the 303 editor (`crate::pattern_editor`,
 //! task-274) and the drum editors (`crate::drum_editor`, the 808's, and the 909's of task-281).
 //! A floating window that is placed as it opens and keeps its place ([`Placing`],
-//! [`show_window`]), the header's controls (the bank buttons, the pattern number between its
-//! arrows, Copy, Paste and Clear, Length and Shuffle), the step grid's geometry and painting
-//! (16 columns that fill the width, the playing step, the dimmed steps beyond the length), the
-//! arrow buttons and the mouse on a grid ([`grid_press`]). Each editor adds only its rows, its
+//! [`show_window`]), the header's controls (the pattern selector, [`pattern_menu`], which the
+//! Song Editor uses too, Copy, Paste and Clear, Length and Shuffle), the step grid's geometry and
+//! painting (16 columns that fill the width, the playing step, the dimmed steps beyond the length),
+//! the arrow buttons and the mouse on a grid ([`grid_press`]). Each editor adds only its rows, its
 //! cells and what a click on them does.
 
 use egui::{Color32, Context, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 
+use crate::menu::pattern_name;
 use crate::palette::{AMBER, INK, INK_DIM, SLATE_LINE};
 
 /// The steps of a pattern.
@@ -202,18 +203,6 @@ pub(crate) fn show_window(
     }
 }
 
-/// The pattern after (`next`) or before pattern `pattern` (0..=31) in the number's arrows' one
-/// sequence A1..D8 of the editor's device: 8 goes on to the next bank's 1. `None` past the ends
-/// (A1, D8).
-pub fn step_pattern(pattern: u8, next: bool) -> Option<u8> {
-    let p = pattern.min(31);
-    if next {
-        (p < 31).then_some(p + 1)
-    } else {
-        p.checked_sub(1)
-    }
-}
-
 /// A button with a triangle drawn on it, pointing `dir` (a unit vector), at `rect`; `salt`
 /// tells the editors' buttons apart. Whether clicked.
 pub(crate) fn arrow_button(
@@ -226,20 +215,6 @@ pub(crate) fn arrow_button(
 ) -> bool {
     // (not `ui.put`, which would move the layout's cursor below the button)
     let r = ui.interact(rect, egui::Id::unique((salt, name)), Sense::click());
-    buttons.push((name, rect));
-    paint_arrow(ui, &r, dir);
-    r.clicked()
-}
-
-/// [`arrow_button`] laid out in the current row (the pattern number's arrows), `size` big.
-fn arrow_in_row(
-    ui: &mut Ui,
-    size: Vec2,
-    dir: Vec2,
-    buttons: &mut Vec<(&'static str, Rect)>,
-    name: &'static str,
-) -> bool {
-    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
     buttons.push((name, rect));
     paint_arrow(ui, &r, dir);
     r.clicked()
@@ -265,80 +240,81 @@ pub(crate) fn paint_arrow(ui: &Ui, r: &egui::Response, dir: Vec2) {
         .add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
 }
 
+/// The space between the groups of the header's controls (no lines, as the Song Editor's).
+pub(crate) const GROUP_GAP: f32 = 6.0;
+
 /// The header's compact spacing, so a window fits the smallest panel (624 points wide).
 pub(crate) fn compact(ui: &mut Ui) {
     ui.spacing_mut().item_spacing.x = 4.0;
     ui.spacing_mut().button_padding = vec2(5.0, 1.0);
 }
 
-/// The bank buttons A B C D of pattern `pattern` (0..=31); the bank clicked, if another.
-pub(crate) fn bank_buttons(
+/// The pattern names A1..D8, for [`pattern_menu`]'s record of its pop-up's buttons.
+const PATTERN_NAMES: [&str; 32] = [
+    "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8",
+    "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8",
+];
+
+/// The pattern selector of the pattern editors and the Song Editor: a button with the name of
+/// pattern `pattern` (0..=31) and a triangle, which opens a pop-up of the four banks. Its
+/// response (the caller adds the tooltip) and the pattern picked, if another. `buttons` gets
+/// "pattern", and while the pop-up is open the names "A1".."D8".
+pub(crate) fn pattern_menu(
     ui: &mut Ui,
     pattern: u8,
     buttons: &mut Vec<(&'static str, Rect)>,
-) -> Option<u8> {
-    let bank = pattern / 8;
-    let mut to = None;
-    for b in 0..4u8 {
-        let name = ["A", "B", "C", "D"][b as usize];
-        let r = ui.selectable_label(bank == b, name);
-        buttons.push((name, r.rect));
-        if r.clicked() && bank != b {
-            to = Some(b);
+) -> (egui::Response, Option<u8>) {
+    let (rect, r) = ui.allocate_exact_size(vec2(44.0, 20.0), Sense::click());
+    buttons.push(("pattern", rect));
+    let v = ui.style().interact(&r);
+    let p = ui.painter();
+    p.rect(
+        rect,
+        v.corner_radius,
+        v.weak_bg_fill,
+        v.bg_stroke,
+        egui::StrokeKind::Inside,
+    );
+    let font = egui::FontId::proportional(14.0);
+    let at = pos2(rect.left() + 7.0, rect.center().y);
+    let color = v.fg_stroke.color;
+    p.text(
+        at,
+        egui::Align2::LEFT_CENTER,
+        pattern_name(pattern),
+        font,
+        color,
+    );
+    let c = pos2(rect.right() - 10.0, rect.center().y);
+    let pts = vec![
+        c + vec2(-4.0, -2.0),
+        c + vec2(4.0, -2.0),
+        c + vec2(0.0, 3.0),
+    ];
+    p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
+    let mut picked = None;
+    egui::Popup::menu(&r).show(|ui| {
+        for bank in 0..4u8 {
+            ui.horizontal(|ui| {
+                compact(ui);
+                for k in 0..8 {
+                    let n = bank * 8 + k;
+                    let b = egui::Button::selectable(pattern == n, pattern_name(n));
+                    // a fixed size: "D" is wide, so a least width would shift row D
+                    let b = ui.add_sized(vec2(28.0, 20.0), b);
+                    buttons.push((PATTERN_NAMES[n as usize], b.rect));
+                    if b.clicked() {
+                        picked = (n != pattern).then_some(n);
+                        ui.close();
+                    }
+                }
+            });
         }
-    }
-    to
+    });
+    (r, picked)
 }
 
-/// What the pattern number asks for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Number {
-    /// The left or right arrow.
-    Prev,
-    Next,
-    /// The number typed or dragged: pattern `n` (0..=7) of the bank.
-    Set(u8),
-}
-
-/// The pattern number 1-8 of pattern `pattern` as a `DragValue` (drag up or down, or click to
-/// type) between a left and a right arrow, each enabled as given.
-pub(crate) fn number_field(
-    ui: &mut Ui,
-    pattern: u8,
-    prev: bool,
-    next: bool,
-    buttons: &mut Vec<(&'static str, Rect)>,
-) -> Option<Number> {
-    let small = vec2(16.0, ui.spacing().interact_size.y);
-    let k0 = pattern % 8;
-    let mut out = None;
-    let left = ui
-        .add_enabled_ui(prev, |ui| {
-            arrow_in_row(ui, small, vec2(-1.0, 0.0), buttons, "number_prev")
-        })
-        .inner;
-    if left && prev {
-        out = Some(Number::Prev);
-    }
-    let mut n = k0 + 1;
-    let dv = egui::DragValue::new(&mut n).range(1..=8).speed(0.05);
-    let (r, changed) = value_field(ui, "number", dv);
-    buttons.push(("number", r.rect));
-    if changed && n != k0 + 1 {
-        out = Some(Number::Set(n.clamp(1, 8) - 1));
-    }
-    let right = ui
-        .add_enabled_ui(next, |ui| {
-            arrow_in_row(ui, small, vec2(1.0, 0.0), buttons, "number_next")
-        })
-        .inner;
-    if right && next {
-        out = Some(Number::Next);
-    }
-    out
-}
-
-/// A value of the header (the pattern number, Length): drag it up or down (Shift: slower, egui's
+/// A value of the header (Length): drag it up or down (Shift: slower, egui's
 /// `DragValue`), or click it, type and press Enter (or click elsewhere) to set it; Escape
 /// cancels the typed value (task-280, as the Keyboard Shortcuts help says). Its response and
 /// whether its value changed.
@@ -581,4 +557,16 @@ pub(crate) fn shifted(bytes: &[u8], step_len: usize, right: bool) -> Vec<u8> {
         b[at(s)..at(s) + step_len].copy_from_slice(&bytes[at(from)..at(from) + step_len]);
     }
     b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pop_ups_names_are_the_patterns_names() {
+        for (p, name) in PATTERN_NAMES.iter().enumerate() {
+            assert_eq!(pattern_name(p as u8), *name);
+        }
+    }
 }

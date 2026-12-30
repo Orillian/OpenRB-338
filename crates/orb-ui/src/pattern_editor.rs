@@ -28,11 +28,11 @@
 use egui::{Color32, Context, CornerRadius, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::app::App;
+pub use crate::editor_frame::STEPS;
 use crate::editor_frame::{
-    self as frame, ARROW, CELL_H, CELL_W, GAP, HEAD_H, KEY_W, LABEL_SIZE, Number, Placing, Press,
-    SPLIT_H, cell_rect, dimmed, paint_columns,
+    self as frame, ARROW, CELL_H, CELL_W, GAP, HEAD_H, KEY_W, LABEL_SIZE, Placing, Press, SPLIT_H,
+    cell_rect, dimmed, paint_columns,
 };
-pub use crate::editor_frame::{STEPS, step_pattern};
 use crate::palette::{AMBER, BG, INK, INK_DIM, SLATE_DARK, SLATE_LINE};
 use crate::randomizer::{self as rnd, Amount, Roll};
 use crate::randomizer_panel::{self as panel, Rand, dice_button, paint_base, paint_highlight};
@@ -193,7 +193,7 @@ pub fn crossed(s0: usize, p0: u8, s1: usize, p1: u8) -> Vec<(usize, u8)> {
 /// What the editor's window asks for; [`App::editor_act`] runs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
-    /// A bank button or the pattern number: show this pattern (0..=31) of the editor's 303,
+    /// The pattern selector: show this pattern (0..=31) of the editor's 303,
     /// selected on the panel too, in both modes.
     Select(u8),
     Copy,
@@ -407,8 +407,8 @@ impl App {
         (h.playing, h.dimmed)
     }
 
-    /// Where the window of 303 `k` drew its button or value `name` last ("A", "number",
-    /// "Copy", "Length", "Shuffle", "shift_left", "transpose_up", ...).
+    /// Where the window of 303 `k` drew its button or value `name` last ("pattern", "A1"
+    /// while its pop-up is open, "Copy", "Length", "Shuffle", "shift_left", "transpose_up", ...).
     pub fn pattern_editor_hit(&self, k: usize, name: &str) -> Option<Rect> {
         self.pattern_editor(k)
             .hits
@@ -759,41 +759,22 @@ impl App {
 fn window_ui(ui: &mut Ui, e: &mut Editor, s: &Shown, acts: &mut Vec<Act>) -> bool {
     e.hits.buttons.clear();
     let mut length_drag = false;
-    let bank = s.pattern / 8;
     // ---- the top row ----
     ui.horizontal(|ui| {
         frame::compact(ui);
-        if let Some(b) = frame::bank_buttons(ui, s.pattern, &mut e.hits.buttons) {
-            acts.push(Act::Select(b * 8 + s.pattern % 8));
+        let (r, picked) = frame::pattern_menu(ui, s.pattern, &mut e.hits.buttons);
+        r.on_hover_text("The pattern to edit");
+        if let Some(p) = picked {
+            acts.push(Act::Select(p));
         }
-        // the number between its arrows, which step through the 303's A1..D8 and stop at the
-        // two ends (`step_pattern`; each window is fixed to its 303, task-290)
-        let prev = step_pattern(s.pattern, false);
-        let next = step_pattern(s.pattern, true);
-        let n = frame::number_field(
-            ui,
-            s.pattern,
-            prev.is_some(),
-            next.is_some(),
-            &mut e.hits.buttons,
-        );
-        let to = match n {
-            Some(Number::Prev) => prev,
-            Some(Number::Next) => next,
-            Some(Number::Set(n)) => Some(bank * 8 + n),
-            None => None,
-        };
-        if let Some(pattern) = to {
-            acts.push(Act::Select(pattern));
-        }
-        ui.separator();
+        ui.add_space(frame::GROUP_GAP);
         match frame::edit_buttons(ui, s.paste, &mut e.hits.buttons) {
             Some("Copy") => acts.push(Act::Copy),
             Some("Paste") => acts.push(Act::Paste),
             Some(_) => acts.push(Act::Clear),
             None => {}
         }
-        ui.separator();
+        ui.add_space(frame::GROUP_GAP);
         let h = frame::length_shuffle(ui, &s.bytes, &mut e.hits.buttons);
         length_drag = h.length_drag;
         if let Some((n, drag)) = h.length {
@@ -1165,14 +1146,6 @@ mod tests {
         assert_eq!(crossed(2, 5, 2, 7), vec![(2, 7)]);
         assert_eq!(crossed(0, 0, 4, 4), vec![(1, 1), (2, 2), (3, 3), (4, 4)]);
         assert_eq!(crossed(5, 12, 3, 12), vec![(4, 12), (3, 12)]);
-    }
-
-    #[test]
-    fn the_number_arrows_run_a1_to_d8_of_the_303_and_stop_at_the_ends() {
-        assert_eq!(step_pattern(7, true), Some(8), "A8 to B1");
-        assert_eq!(step_pattern(8, false), Some(7));
-        assert_eq!(step_pattern(0, false), None, "A1 is the first");
-        assert_eq!(step_pattern(31, true), None, "D8 is the last");
     }
 
     #[test]

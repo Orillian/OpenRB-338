@@ -463,8 +463,8 @@ also takes a pattern copied out of a song document, for the row it pastes into.
 
 In both documents a key written twice in one object is an error.
 
-The Song Editor's Copy (OpenRB-338, Edit > Song Editor...) writes a document of its own: bars of
-the pattern tracks.
+The Song Editor's Copy (OpenRB-338, Edit > Song Editor (Experimental)...) writes a document of its
+own: bars of the pattern tracks.
 
     {
       "$schema": "https://pingw33n.github.io/OpenRB-338/schema/bars-v1.json",

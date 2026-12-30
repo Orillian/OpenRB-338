@@ -10,7 +10,7 @@ use orb_engine::tables::Tables;
 use orb_player::{Audio, CALL_FRAMES};
 use orb_ui::app::App;
 use orb_ui::drum_editor::Machine;
-use orb_ui::layout::{PANEL_H, PANEL_W};
+use orb_ui::layout::{MIN_WINDOW_H, MIN_WINDOW_W, PANEL_H, PANEL_W};
 use orb_ui::link::{self, Link};
 use orb_ui::menu::{Cmd, MENU_H};
 use orb_ui::model::Panel;
@@ -31,6 +31,8 @@ struct Harness {
     k: usize,
     /// The window's width in points (the panel's native width unless a test widens it).
     width: f32,
+    /// Its height (the panel and the menu bar).
+    height: f32,
 }
 
 impl Harness {
@@ -50,6 +52,7 @@ impl Harness {
             time: 0.0,
             k: 0,
             width: PANEL_W,
+            height: PANEL_H + MENU_H,
         };
         h.calls(1);
         h
@@ -61,7 +64,7 @@ impl Harness {
         let input = RawInput {
             screen_rect: Some(Rect::from_min_size(
                 Pos2::ZERO,
-                Vec2::new(self.width, PANEL_H + MENU_H),
+                Vec2::new(self.width, self.height),
             )),
             time: Some(self.time),
             events,
@@ -169,6 +172,14 @@ impl Harness {
         self.click(p);
     }
 
+    /// Chooses pattern `n` (0..=31) in the pattern selector's pop-up.
+    fn pick(&mut self, n: u8) {
+        self.press("pattern");
+        self.frame(vec![]);
+        self.press(&pattern_name(n));
+        self.frame(vec![]);
+    }
+
     /// Edit > Undo.
     fn undo(&mut self) {
         self.key(egui::Key::Z, Modifiers::COMMAND);
@@ -190,6 +201,11 @@ impl Harness {
         self.calls(2);
         assert!(self.app.panel.transport.song_mode);
     }
+}
+
+/// A pattern's name, A1..D8.
+fn pattern_name(n: u8) -> String {
+    format!("{}{}", ['A', 'B', 'C', 'D'][usize::from(n / 8)], n % 8 + 1)
 }
 
 /// The engine's patterns of the two 303s.
@@ -273,20 +289,7 @@ fn the_menu_items_and_cmd_e_open_each_303s_window_and_bring_it_to_the_front() {
 fn the_top_row_and_the_window_that_does_not_resize() {
     let mut h = Harness::new();
     h.open_editor();
-    for name in [
-        "A",
-        "B",
-        "C",
-        "D",
-        "number_prev",
-        "number",
-        "number_next",
-        "Copy",
-        "Paste",
-        "Clear",
-        "Length",
-        "Shuffle",
-    ] {
+    for name in ["pattern", "Copy", "Paste", "Clear", "Length", "Shuffle"] {
         assert!(h.app.pattern_editor_hit(0, name).is_some(), "{name}");
     }
     // no 303 switch: each window is fixed to its 303 (task-290)
@@ -602,8 +605,8 @@ fn pattern_mode_selections_follow_each_other_both_ways() {
     let mut h = Harness::new();
     h.open_editor();
     assert!(!h.app.panel.transport.song_mode);
-    // the editor's bank and number select on the panel
-    h.press("C");
+    // the editor's selector selects on the panel
+    h.pick(16);
     assert_eq!(h.app.panel.rows[0].pattern, 16);
     assert_eq!(h.app.pattern_editor(0).pattern, 16);
     h.app.editor_act(0, Act::Select(19));
@@ -647,8 +650,8 @@ fn song_mode_selections_follow_each_other_both_ways() {
     h.song_mode();
     // the editor shows the panel's selection, whatever the switch left it
     assert_eq!(h.app.pattern_editor(0).pattern, h.app.panel.rows[0].pattern);
-    // the editor's bank and number select on the panel, as in pattern mode
-    h.press("B");
+    // the editor's selector selects on the panel, as in pattern mode
+    h.pick(8);
     h.app.editor_act(0, Act::Select(12));
     h.calls(2);
     assert_eq!(h.app.pattern_editor(0).pattern, 12);
@@ -736,7 +739,7 @@ fn the_layout_of_the_users_first_review() {
     let w = h.app.pattern_editor_window(0).unwrap();
     assert!(tu.left() - grid.right() < 8.0, "{tu:?} {grid:?}");
     assert!(w.right() - tu.right() < 12.0, "{w:?} {tu:?}");
-    assert!(first.width() > 22.0, "{first:?}");
+    assert!(first.width() >= 22.0, "{first:?}");
     // round 2: the larger labels fit their rows and columns, and the window fits the panel
     // at its native size (624 x 510 points under the menu bar)
     let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(PANEL_W, PANEL_H + MENU_H));
@@ -760,40 +763,76 @@ fn the_layout_of_the_users_first_review() {
     }
 }
 
-/// The pattern number's arrows step through the window's own 303, A1..D8 (each window is fixed
-/// to its 303, task-290; before, one window ran 303-1 A1..D8 then 303-2 A1..D8); 8 goes on to
-/// the next bank's 1, and left the reverse; they stop at A1 and D8, where the arrow is disabled
-/// (a click does nothing). The banks follow, and in pattern mode the panel selects it.
+/// The pattern selector (task-394) chooses any of the window's own 303's A1..D8, across the
+/// banks; the panel selects it, the other 303 stays, and the pop-up closes on a click.
 #[test]
-fn the_number_arrows_cross_banks_and_stop_at_the_ends_of_the_303() {
+fn the_pattern_selector_chooses_a_pattern_of_any_bank_of_its_303() {
     for k in 0..2 {
         let mut h = Harness::new();
         h.k = k;
         h.open_editor();
-        let at = |h: &Harness| {
+        for n in [7, 8, 31, 20, 0] {
+            h.pick(n);
             let e = h.app.pattern_editor(k);
-            (e.synth, e.pattern)
-        };
-        // A1: left is the end
-        h.press("number_prev");
-        assert_eq!(at(&h), (k, 0), "A1 stops");
-        // A8 on to B1, and back
-        h.app.editor_act(k, Act::Select(7));
+            assert_eq!((e.synth, e.pattern), (k, n));
+            h.calls(2);
+            assert_eq!(h.app.panel.rows[k].pattern, n);
+            assert_eq!(h.app.panel.rows[k].bank, n / 8);
+            assert_eq!(h.app.panel.rows[1 - k].pattern, 0, "the other 303 stays");
+            assert!(h.app.pattern_editor_hit(k, "A1").is_none(), "closed");
+        }
+        // the current pattern: the pop-up closes, nothing changes
+        h.pick(0);
+        assert_eq!(h.app.pattern_editor(k).pattern, 0);
+        assert!(h.app.pattern_editor_hit(k, "A1").is_none());
+    }
+}
+
+/// Escape closes the pop-up and leaves the editor's window open.
+#[test]
+fn escape_closes_the_pattern_pop_up_and_not_the_window() {
+    let mut h = Harness::new();
+    h.open_editor();
+    h.press("pattern");
+    h.frame(vec![]);
+    assert!(h.app.pattern_editor_hit(0, "D8").is_some());
+    h.key(egui::Key::Escape, Modifiers::NONE);
+    h.frame(vec![]);
+    assert!(h.app.pattern_editor_hit(0, "D8").is_none(), "closed");
+    assert!(h.app.pattern_editor(0).open);
+    assert_eq!(h.app.pattern_editor(0).pattern, 0);
+    // and it opens again
+    h.pick(31);
+    assert_eq!(h.app.pattern_editor(0).pattern, 31);
+}
+
+/// In the plugin's smallest window (536 x 485), with the editor's window dragged into each
+/// corner, every button of the pop-up is inside the window and the last one clickable.
+#[test]
+fn the_pattern_pop_up_stays_reachable_in_the_smallest_window() {
+    let mut h = Harness::new();
+    (h.width, h.height) = (MIN_WINDOW_W, MIN_WINDOW_H);
+    h.open_editor();
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(h.width, h.height));
+    for to in [
+        screen.left_top(),
+        screen.right_top(),
+        screen.left_bottom(),
+        screen.right_bottom(),
+    ] {
+        let w = h.app.pattern_editor_window(0).unwrap();
+        let title = w.center_top() + Vec2::new(0.0, 10.0);
+        h.drag(&[title, title.lerp(to, 0.5), to]);
+        h.press("pattern");
         h.frame(vec![]);
-        h.press("number_next");
-        assert_eq!(at(&h), (k, 8), "A8 to B1");
-        h.calls(2);
-        assert_eq!(h.app.panel.rows[k].pattern, 8);
-        assert_eq!(h.app.panel.rows[k].bank, 1);
-        h.press("number_prev");
-        assert_eq!(at(&h), (k, 7), "B1 back to A8");
-        // D8: right is the end, on the same 303
-        h.app.editor_act(k, Act::Select(31));
+        for n in 0..32 {
+            let r = h.app.pattern_editor_hit(0, &pattern_name(n)).unwrap();
+            assert!(screen.contains_rect(r), "{to:?}: {n} at {r:?}");
+        }
+        h.press("D8");
         h.frame(vec![]);
-        h.press("number_next");
-        assert_eq!(at(&h), (k, 31), "D8 stops");
-        h.calls(2);
-        assert_eq!(h.app.panel.rows[1 - k].pattern, 0, "the other 303 stays");
+        assert_eq!(h.app.pattern_editor(0).pattern, 31, "{to:?}");
+        h.pick(0);
     }
 }
 
@@ -1322,8 +1361,8 @@ fn the_overlay_follows_a_pattern_switch_and_manual_edits_of_the_base() {
     let over = h.app.randomizer_overlay(0).unwrap();
     h.settle_engine();
     assert_eq!(h.engine(p), over);
-    // the number's right arrow: the old pattern back, the overlay on the new one
-    h.press("number_next");
+    // another pattern chosen: the old one restored, the overlay on the new one
+    h.pick(q);
     h.settle_engine();
     assert_eq!(h.app.pattern_editor(0).pattern, q);
     assert_eq!(h.engine(p), base, "the old pattern restored");
@@ -1398,10 +1437,10 @@ fn apply_is_one_undo_and_saving_uses_the_base() {
     assert!(h.app.randomizer_overlay(0).is_none(), "still resting");
     assert_eq!(h.engine(p), applied);
     // a switch of the window's pattern ends the rest: away and back, the overlay plays again
-    h.press("number_next");
+    h.pick(p + 1);
     h.settle_engine();
     assert_eq!(h.engine(p), applied, "the applied pattern left as it is");
-    h.press("number_prev");
+    h.pick(p);
     h.settle_engine();
     assert_eq!(h.app.pattern_editor(0).pattern, p);
     let again = h

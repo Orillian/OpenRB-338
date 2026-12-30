@@ -1,6 +1,6 @@
-//! Edit > Song Editor... (task-387, docs/ui_spec.md section 29): the song's patterns on a
-//! timeline. A window of the standalone app and the web page, in song mode only: a toolbar, the
-//! bar ruler with the loop, the four pattern tracks (303-1, 303-2, 808, 909) with a mute and a
+//! Edit > Song Editor (Experimental)... (task-387, docs/ui_spec.md section 29): the song's patterns
+//! on a timeline. A window of the standalone app and the web page, in song mode only: a toolbar,
+//! the bar ruler with the loop, the four pattern tracks (303-1, 303-2, 808, 909) with a mute and a
 //! solo each, and the row that scrolls the view over the 999 bars.
 //!
 //! What a bar plays comes from the track events ([`Link::bars`](crate::link::Link::bars)); an
@@ -21,8 +21,8 @@ use crate::model::BAR;
 use crate::palette::{AMBER, BG, INK, INK_DIM, SLATE_DARK, SLATE_LINE};
 
 /// The Edit menu's item.
-pub const MENU_ITEM: &str = "Song Editor...";
-const TITLE: &str = "Song Editor";
+pub const MENU_ITEM: &str = "Song Editor (Experimental)...";
+const TITLE: &str = "Song Editor (Experimental)";
 /// The window's value of `App::editor_focus` (the pattern editors' are their rows, 0 to 3).
 pub(crate) const FOCUS: usize = ROWS;
 /// The status line while a solo goes on with the window out of sight.
@@ -400,8 +400,8 @@ impl Area {
 }
 
 impl App {
-    /// Edit > Song Editor...: opens the window or brings it to the front; it takes the focus.
-    /// Nothing outside song mode and in a plugin.
+    /// Edit > Song Editor (Experimental)...: opens the window or brings it to the front; it takes
+    /// the focus. Nothing outside song mode and in a plugin.
     pub fn open_song_editor(&mut self) {
         if !self.can_init() || self.is_plugin() {
             return;
@@ -870,8 +870,13 @@ fn toolbar(ui: &mut Ui, e: &mut SongEditor, s: &Shown, acts: &mut Vec<Act>) {
     const LOCKED: &str = "No edits while Record is on.";
     ui.horizontal(|ui| {
         ui.add_enabled_ui(!s.locked, |ui| {
-            pattern_menu(ui, e);
-            ui.add_space(6.0);
+            let (r, picked) = frame::pattern_menu(ui, e.pattern, &mut e.hits.buttons);
+            r.on_hover_text("The pattern to paint")
+                .on_disabled_hover_text(LOCKED);
+            if let Some(n) = picked {
+                e.pattern = n;
+            }
+            ui.add_space(frame::GROUP_GAP);
             for m in Mode::ALL {
                 let (name, tip) = m.texts();
                 let tip = if ui.ctx().os().is_mac() {
@@ -904,7 +909,7 @@ fn toolbar(ui: &mut Ui, e: &mut SongEditor, s: &Shown, acts: &mut Vec<Act>) {
                 }
             }
         });
-        ui.add_space(6.0);
+        ui.add_space(frame::GROUP_GAP);
         for (name, act) in [
             ("Copy", Act::Copy),
             ("Cut", Act::Cut),
@@ -925,50 +930,6 @@ fn toolbar(ui: &mut Ui, e: &mut SongEditor, s: &Shown, acts: &mut Vec<Act>) {
             }
         }
     });
-}
-
-/// The chosen pattern's button and its pop-up, the four banks.
-fn pattern_menu(ui: &mut Ui, e: &mut SongEditor) {
-    let (rect, r) = ui.allocate_exact_size(vec2(44.0, TOOL.y), Sense::click());
-    e.hits.buttons.push(("pattern", rect));
-    let v = ui.style().interact(&r);
-    let p = ui.painter();
-    p.rect(
-        rect,
-        v.corner_radius,
-        v.weak_bg_fill,
-        v.bg_stroke,
-        egui::StrokeKind::Inside,
-    );
-    let font = egui::FontId::proportional(14.0);
-    let at = pos2(rect.left() + 7.0, rect.center().y);
-    let color = v.fg_stroke.color;
-    let name = pattern_name(e.pattern);
-    p.text(at, egui::Align2::LEFT_CENTER, name, font, color);
-    let c = pos2(rect.right() - 10.0, rect.center().y);
-    let pts = vec![
-        c + vec2(-4.0, -2.0),
-        c + vec2(4.0, -2.0),
-        c + vec2(0.0, 3.0),
-    ];
-    p.add(egui::Shape::convex_polygon(pts, color, Stroke::NONE));
-    egui::Popup::menu(&r).show(|ui| {
-        for bank in 0..4u8 {
-            ui.horizontal(|ui| {
-                frame::compact(ui);
-                for k in 0..8 {
-                    let n = bank * 8 + k;
-                    let b = egui::Button::selectable(e.pattern == n, pattern_name(n));
-                    if ui.add(b.min_size(vec2(26.0, 20.0))).clicked() {
-                        e.pattern = n;
-                        ui.close();
-                    }
-                }
-            });
-        }
-    });
-    r.on_hover_text("The pattern to paint")
-        .on_disabled_hover_text("No edits while Record is on.");
 }
 
 /// A mode's icon around `c`: an arrow, a brush, a pipette, an eraser.

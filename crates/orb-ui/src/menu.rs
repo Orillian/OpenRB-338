@@ -14,8 +14,8 @@
 //!   303-2, 808 and 909 Pattern Editor... (Ctrl/Cmd+E on the focused row's,
 //!   [`crate::pattern_editor`], [`crate::drum_editor`]); the original's Initialize Loop and
 //!   Initialize Song from Pattern Mode, in song mode only ([`App::init_from_pattern`], task-306);
-//!   Song Editor..., in song mode only ([`crate::song_editor`], task-387); a plugin's Edit menu has
-//!   the pattern items with no shortcut texts.
+//!   Song Editor (Experimental)..., in song mode only ([`crate::song_editor`], task-387); a
+//!   plugin's Edit menu has the pattern items with no shortcut texts.
 //! - **Mods**: "Standard ReBirth", the mods of the Mods folder (one entry per INFO menu name, as
 //!   the original's Mods menu: `sub_40C163`, docs/rbm.md section 14), and a file picked in the
 //!   browser. A choice is the original's `sub_42D80D` -> `sub_426FB3`: the song is marked modified,
@@ -160,7 +160,7 @@ pub enum Cmd {
     /// Edit > 303-1 or 303-2 Pattern Editor..., by the 303 (0 or 1;
     /// [`App::open_pattern_editor`], tasks 274 and 290).
     PatternEditor(usize),
-    /// Edit > Song Editor... ([`App::open_song_editor`], task-387).
+    /// Edit > Song Editor (Experimental)... ([`App::open_song_editor`], task-387).
     SongEditor,
     /// Edit > 808 or 909 Pattern Editor... ([`App::open_drum_editor`], tasks 280 and 281).
     DrumEditor(crate::drum_editor::Machine),

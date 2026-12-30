@@ -1364,7 +1364,7 @@ the window, `App::menu`; the headless panel tests run without it) and the comman
 | Edit | 303-1 Pattern Editor..., 303-2 Pattern Editor... (Ctrl+E, Cmd+E) | after a separator: opens the floating pattern editor of that 303 on its selected pattern, or brings it to the front and switches it to that pattern (section 23, tasks 274 and 290); disabled without a song; a plugin's Edit menu has every Edit item, with no shortcut texts (section 20) |
 | Edit | 808 Pattern Editor... (Ctrl+E, Cmd+E) | under the 303s': opens the floating 808 pattern editor on the TR-808's active pattern, or brings it to the front and switches it to that pattern (section 24, task-280); disabled without a song. Ctrl/Cmd+E opens the focused row's editor, so the menu writes its text on the item the key opens now: the 303-1's or the 303-2's with that 303 focused, the 808's with the 808 focused, the 909's with the 909 focused (tasks 280, 281 and 290) |
 | Edit | 909 Pattern Editor... (Ctrl+E, Cmd+E) | under the 808's: opens the floating 909 pattern editor on the TR-909's active pattern, or brings it to the front and switches it to that pattern (section 25, task-281); disabled without a song; the shortcut text is on it with the TR-909 focused |
-| Edit | Song Editor... (no shortcut) | after a separator: opens the Song Editor's window or brings it to the front (section 29, task-387); enabled only with a song in song mode, as the Initialize items; not in a plugin's Edit menu |
+| Edit | Song Editor (Experimental)... (no shortcut) | after a separator: opens the Song Editor's window or brings it to the front (section 29, task-387); enabled only with a song in song mode, as the Initialize items; not in a plugin's Edit menu |
 | View | Classic, Modern | two radio items directly in View, no submenu (the user's review of task-267, 2026-11-21): a radio choice of the main window's skin: Modern (the SVG panel, the default) or Classic (the original's panel from the kit's bitmaps, section 21); saved in the settings file at once (`theme`, section 17) and taken by the next run; the standalone app's only, a plugin's editor has no View menu (task-267) |
 | Mods | Standard ReBirth, a mod per file, Choose File... | the song's kit, checked (below) |
 | Mods | Refresh List | reads the Mods folder again (the list cache, below; task-101); directly after "Choose File..." with a separator after it, so the two form one group (task-118); the status line then says "Mod list refreshed: N mods in <folder> (+a, -b)" (what changed against the previous list, by file), a read error of the folder goes to the error message box (section 18.0) |
@@ -2188,7 +2188,7 @@ The VST3 plugin (`docs/plugin.md` section 10) shows this panel, drawn by the sam
   303-1 Pattern Editor... and 303-2 Pattern Editor... (section 23), 808 Pattern Editor...
   (section 24) and 909 Pattern Editor... (section 25), in the same order, with the same names
   and the same behavior (the target pattern of section 18 too), but no
-  shortcut texts (the user's review of task-274, rounds 2 and 3). **The exceptions**: the standalone's Initialize Loop and Initialize Song from Pattern Mode, Song Editor... (section 29) and their separators are not in it, since the plugin has no song mode (the user's decision of 2026-11-25, task-306; `crates/orb-plugin/tests/editor.rs` `the_edit_menu_has_the_standalones_items_without_shortcuts`). Undo and Redo are
+  shortcut texts (the user's review of task-274, rounds 2 and 3). **The exceptions**: the standalone's Initialize Loop and Initialize Song from Pattern Mode, Song Editor (Experimental)... (section 29) and their separators are not in it, since the plugin has no song mode (the user's decision of 2026-11-25, task-306; `crates/orb-plugin/tests/editor.rs` `the_edit_menu_has_the_standalones_items_without_shortcuts`). Undo and Redo are
   named after the change ("Undo Edit Pattern"). The history (section 18) is the instance's and
   has pattern steps only. It is not in the saved state. It goes on when the editor window is
   closed and opened again (`OrbParams::keep_history`), and is cleared by File > New, File > Open
@@ -2585,13 +2585,13 @@ the same in the standalone app and the plugin's editor (no separate OS window).
 
 **Layout, top to bottom** (the colors are the app's palette, `palette.rs`, not the skin's, so the
 editor looks the same in the Classic and Modern skins):
-- **The top row**, standard egui controls: the bank buttons A B C D (no 303 switch since
-  task-290: the window is fixed to its 303); the pattern number 1-8 as a `DragValue` (drag up or
-  down, or click to type; within the bank) between a left and a right arrow button. The arrows
-  step through the 303's 32 patterns, A1..A8, B1..D8 (`editor_frame::step_pattern`, the drum
-  editors' too): right from 8 goes to the next bank's 1, left the reverse. They stop at A1 and
-  D8, where the arrow is disabled (no wrap; until task-290 they ran on from 303-1 D8 to 303-2
-  A1). The bank buttons follow, and the panel selects the pattern, in both modes (the
+- **The top row**, standard egui controls: the pattern selector (no 303 switch since
+  task-290: the window is fixed to its 303), the Song Editor's (section 29, task-394;
+  `editor_frame::pattern_menu`, shared by all three): one button with the pattern's name (A1..D8)
+  and a triangle, which opens a pop-up of four rows A1..A8 to D1..D8 with the current pattern
+  highlighted; a click chooses the pattern and closes the pop-up, and so does a click on the
+  current one, which changes nothing; a click outside or Escape closes it, the window stays. The
+  panel selects the chosen pattern, in both modes (the
   selection rules below). Copy, Paste (always enabled; the
   clipboard is read on the click, task-287) and Clear; Length 1-16, a `DragValue`; the Shuffle toggle,
   the pattern's own shuffle flag (byte 0), not the song's shuffle amount; and the randomizer's
@@ -2620,8 +2620,7 @@ editor looks the same in the Classic and Modern skins):
 Layout from the user's review, round 1 (2026-11-21): larger row labels, Shift moved from
 between the grids to the bottom and its label dropped, Transpose centered on the roll, one
 arrow size, the columns filling the width, the black keys' names right-aligned with the white
-keys', the white-pair lines, and the number's arrows (round 2 made them one sequence over
-both 303s with stops at the ends; task-290's separate windows keep each in its 303).
+keys' and the white-pair lines.
 
 **What the controls do.**
 - **Notes.** A click in a step's column at a pitch makes the step a note at that pitch (rest
@@ -2667,8 +2666,8 @@ has the same Undo and Redo items, with no shortcut (its editor takes no keys; se
 
 **Pattern selection.**
 - **Both modes, one rule** (the user's change of 2026-11-26, task-314; before, song mode was
-  an exception): each editor and its 303's row follow each other both ways. A bank or a
-  number chosen in the editor selects that pattern of its 303 on the panel as a click on its
+  an exception): each editor and its 303's row follow each other both ways. A pattern
+  chosen in the editor selects that pattern of its 303 on the panel as a click on its
   pattern button does (`App::select_pattern`: the bank, the row's focus, the selection at the
   next bar line). A new selection on the panel of its 303's row (a click, a key of Select
   Patterns mode, the engine) moves the editor to that pattern; the other rows do not move it
@@ -2680,7 +2679,7 @@ has the same Undo and Redo items, with no shortcut (its editor takes no keys; se
   the editor too.
 - There is no Follow button (dropped by the user).
 
-**Typed values** (task-280, the shared frame): a value typed into the pattern number or Length
+**Typed values** (task-280, the shared frame): a value typed into Length
 is set by Enter (or a click elsewhere), not as each key is typed, so it is one change; Escape
 cancels it. egui 0.37's `DragValue` sets a typed value in the frame after an Escape (the field
 lost the focus and the Escape is no longer pressed), so `editor_frame::value_field` drops a
@@ -2833,10 +2832,8 @@ both can be open.
   standalone app's only; section 17).
 
 **Layout, top to bottom** (the app's palette, the same in both skins):
-- **The top row**: the bank buttons A B C D; the pattern number 1-8 between its left and right
-  arrows, which step through A1..D8 (8 goes on to the next bank's 1) and stop at A1 and D8
-  (`drum_editor::step_pattern`; the 808 has no 1/2 switch); Copy, Paste (always enabled; an
-  808 pattern only, task-287) and Clear; Length 1-16; Shuffle (the pattern's flag, byte 0);
+- **The top row**: the pattern selector of the 303 editor (section 23; the 808 has no 1/2
+  switch); Copy, Paste (always enabled; an 808 pattern only, task-287) and Clear; Length 1-16; Shuffle (the pattern's flag, byte 0);
   the randomizer's dice button at the row's right end (section 24.1).
 - **The step numbers** 1 to 16; the playing step's is amber.
 - **11 drum rows**, top to bottom BD, SD, the five switched slots, CB, CY, OH, CH (step bytes 1
@@ -2873,7 +2870,7 @@ Shuffle"). A drag is one change.
 
 **Pattern selection.** In both modes the editor shows the TR-808's selected pattern (a selection
 on the panel moves it, so does the engine's active pattern in song playback and the switch of
-mode) and a bank, number or arrow in the editor selects it on the panel as a click on its
+mode) and a pattern chosen in the editor selects it on the panel as a click on its
 pattern button does (task-314; with record on in song mode it is recorded as that click is).
 No Follow button.
 
@@ -2971,8 +2968,8 @@ editor), on the TR-909's active pattern, brought to the front and switched to it
 In the plugin, which takes no keys (section 20), the menu item opens it. Its place is saved
 under `pattern_editor_909_pos` in `OpenRB-338.toml` (the standalone app's only, section 17).
 
-**Layout**: the 808 editor's (section 24): the top row (bank, the pattern number between its
-arrows A1..D8, Copy, Paste, Clear, Length, Shuffle, the dice at the right end, section 25.1),
+**Layout**: the 808 editor's (section 24): the top row (the pattern selector, Copy, Paste, Clear,
+Length, Shuffle, the dice at the right end, section 25.1),
 then a second header row with the **entry switch**, the segments Cycle | Low | High | Flam with no label in front (the user's review;
 on a row of its own: the top row has no room left on the smallest panel, 624 points), the
 step numbers, **11 drum rows** BD SD LT MT HT RS CP CH
@@ -3533,12 +3530,14 @@ no Initialize items and no shortcut texts, and its Paste reads the system clipbo
 | Undo (Ctrl/Cmd+Z) | both | none (no undo in the exe) | many levels, with Redo (Shift+Ctrl/Cmd+Z; section 18) | orb-only | 22 |
 | Duplicate Pattern (Ctrl/Cmd+D) | both | none | section 18 | orb-only | 22 |
 | 303-1, 303-2, 808, 909 Pattern Editor... (Ctrl/Cmd+E) | both | none | sections 23..25 | orb-only | 22 |
-| Song Editor... | song | none | section 29; not in the plugin | orb-only | (task-387) |
+| Song Editor (Experimental)... | song | none | section 29; not in the plugin | orb-only | (task-387) |
 
 ## 29. The Song Editor (task-387)
 
 orb's own window; the original has none (its song is edited by recording only). Edit > **Song
-Editor...** shows the song's patterns on a timeline of 999 bars and edits them. It is in the
+Editor (Experimental)...** (the window's title is "Song Editor (Experimental)", the user's wording
+of 2026-12-30, task-394; the status line and the Keyboard Shortcuts heading say "Song Editor")
+shows the song's patterns on a timeline of 999 bars and edits them. It is in the
 standalone app and on the web page, not in the plugin, which has no song mode. Code:
 `crates/orb-ui/src/song_editor.rs`, `crates/orb-engine/src/seq/bars.rs`; tests:
 `crates/orb-ui/tests/song_editor.rs`.
@@ -3595,7 +3594,8 @@ From top to bottom: the toolbar, the ruler, the tracks 303-1, 303-2, 808 and 909
   arrows, Stop's return to the start) comes into view.
 
 **The toolbar.** The first button is the pattern Paint writes, for all tracks (a pop-up of the
-four banks). Then the modes, one at a time:
+four banks; the pattern editors choose their pattern with the same selector, section 23). Then the
+modes, one at a time:
 
 | Mode | A click | A drag | With a key held |
 |---|---|---|---|

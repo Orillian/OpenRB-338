@@ -163,7 +163,7 @@ pub struct App {
     /// (`App::pattern_target`).
     /// The Song Editor's is [`crate::song_editor::FOCUS`], no pattern row.
     pub(crate) editor_focus: Option<usize>,
-    /// The Song Editor's window (Edit > Song Editor..., task-387).
+    /// The Song Editor's window (Edit > Song Editor (Experimental)..., task-387).
     pub(crate) song_editor: crate::song_editor::SongEditor,
     /// The frames left in which a Paste event is the answer to Edit > Paste Pattern, and so the
     /// pattern's although the Song Editor has the focus.

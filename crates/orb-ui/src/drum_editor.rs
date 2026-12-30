@@ -24,10 +24,9 @@ use egui::{Color32, Context, CornerRadius, Rect, RichText, Sense, Ui, Vec2, pos2
 use crate::app::App;
 use crate::behavior::{self, Mods};
 use crate::drum_randomizer as rnd;
-pub use crate::editor_frame::step_pattern;
 use crate::editor_frame::{
-    self as frame, ARROW, CELL_H, HEAD_H, KEY_W, LABEL_SIZE, Number, Placing, Press, SPLIT_H,
-    STEPS, cell_rect, dimmed, paint_columns,
+    self as frame, ARROW, CELL_H, HEAD_H, KEY_W, LABEL_SIZE, Placing, Press, SPLIT_H, STEPS,
+    cell_rect, dimmed, paint_columns,
 };
 use crate::model::Panel;
 use crate::palette::{AMBER, BG, INK, INK_DIM, SLATE_DARK};
@@ -371,11 +370,11 @@ pub enum Input {
     HoldFlam,
     /// A click or drag with another modifier held: the same as without.
     Modified,
-    /// A drag up or down on the pattern number or Length.
+    /// A drag up or down on Length.
     ValueDrag,
     /// The same with Shift held: finer.
     ValueFineDrag,
-    /// A click on the pattern number or Length, a value typed and Enter.
+    /// A click on Length, a value typed and Enter.
     ValueType,
     /// Escape while typing a value.
     ValueCancel,
@@ -486,9 +485,9 @@ impl Input {
             (Input::Modified, Machine::Tr909) => {
                 "The same as without: the editor reads no other modifier"
             }
-            (Input::ValueDrag, _) => "On the pattern number or Length: change it",
-            (Input::ValueFineDrag, _) => "On the pattern number or Length: change it slower",
-            (Input::ValueType, _) => "On the pattern number or Length: type a value and set it",
+            (Input::ValueDrag, _) => "On Length: change it",
+            (Input::ValueFineDrag, _) => "On Length: change it slower",
+            (Input::ValueType, _) => "On Length: type a value and set it",
             (Input::ValueCancel, _) => "While typing a value: cancel it",
             (Input::Undo, _) => {
                 "Edit > Undo: take the editor's last change back (a drag is one change). In \
@@ -501,7 +500,7 @@ impl Input {
 /// What the editor's window asks for; [`App::drum_editor_act`] runs it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrumAct {
-    /// A bank button, the pattern number or its arrows: show pattern `0..=31`, selected on the
+    /// The pattern selector: show pattern `0..=31`, selected on the
     /// panel too, in both modes.
     Select(u8),
     Copy,
@@ -662,8 +661,8 @@ impl App {
         e.win.window.filter(|_| e.open)
     }
 
-    /// Where the window drew its button or value `name` last ("A", "number", "number_prev",
-    /// "Copy", "Length", "Shuffle", "shift_left", ...).
+    /// Where the window drew its button or value `name` last ("pattern", "A1" while its
+    /// pop-up is open, "Copy", "Length", "Shuffle", "shift_left", ...).
     pub fn drum_editor_hit(&self, m: Machine, name: &str) -> Option<Rect> {
         self.drum_editor(m)
             .hits
@@ -971,40 +970,22 @@ impl App {
 fn window_ui(ui: &mut Ui, e: &mut DrumEditor, s: &Shown, acts: &mut Vec<DrumAct>) -> bool {
     e.hits.buttons.clear();
     let mut length_drag = false;
-    let bank = s.pattern / 8;
     // ---- the top row ----
     ui.horizontal(|ui| {
         frame::compact(ui);
-        if let Some(b) = frame::bank_buttons(ui, s.pattern, &mut e.hits.buttons) {
-            acts.push(DrumAct::Select(b * 8 + s.pattern % 8));
-        }
-        // the number between its arrows, which step through A1..D8 and stop at the ends
-        let prev = step_pattern(s.pattern, false);
-        let next = step_pattern(s.pattern, true);
-        let n = frame::number_field(
-            ui,
-            s.pattern,
-            prev.is_some(),
-            next.is_some(),
-            &mut e.hits.buttons,
-        );
-        let to = match n {
-            Some(Number::Prev) => prev,
-            Some(Number::Next) => next,
-            Some(Number::Set(n)) => Some(bank * 8 + n),
-            None => None,
-        };
-        if let Some(p) = to {
+        let (r, picked) = frame::pattern_menu(ui, s.pattern, &mut e.hits.buttons);
+        r.on_hover_text("The pattern to edit");
+        if let Some(p) = picked {
             acts.push(DrumAct::Select(p));
         }
-        ui.separator();
+        ui.add_space(frame::GROUP_GAP);
         match frame::edit_buttons(ui, s.paste, &mut e.hits.buttons) {
             Some("Copy") => acts.push(DrumAct::Copy),
             Some("Paste") => acts.push(DrumAct::Paste),
             Some(_) => acts.push(DrumAct::Clear),
             None => {}
         }
-        ui.separator();
+        ui.add_space(frame::GROUP_GAP);
         let h = frame::length_shuffle(ui, &s.bytes, &mut e.hits.buttons);
         length_drag = h.length_drag;
         if let Some((n, drag)) = h.length {
@@ -1416,14 +1397,6 @@ mod tests {
         assert_eq!(&r[at(1, 0)..at(1, 0) + 12], &b[at(0, 0)..at(0, 0) + 12]);
         assert_eq!(&r[at(4, 0)..], &b[at(4, 0)..], "beyond the length stays");
         assert_eq!(shifted(&r, false), b, "left undoes right");
-    }
-
-    #[test]
-    fn the_number_arrows_run_a1_to_d8_and_stop_at_the_ends() {
-        assert_eq!(step_pattern(7, true), Some(8), "A8 to B1");
-        assert_eq!(step_pattern(8, false), Some(7));
-        assert_eq!(step_pattern(0, false), None);
-        assert_eq!(step_pattern(31, true), None);
     }
 
     #[test]

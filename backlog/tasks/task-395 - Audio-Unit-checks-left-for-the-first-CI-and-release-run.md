@@ -5,6 +5,7 @@ status: To Do
 assignee:
   - '@pingw33n'
 created_date: '2026-12-30T12:56:00Z'
+updated_date: '2026-12-30T15:12:00Z'
 labels:
   - player
   - tools
@@ -31,8 +32,14 @@ Why: the Audio Units (tasks 366 and 393) are done and checked by the user in Log
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 The CI job Audio Units and auval passes on the merge
+- [x] #1 The CI job Audio Units and auval passes on the merge
 - [ ] #2 A release run makes the macOS packages of both architectures with the component
 - [ ] #3 The arm64 plugin installer installs the VST3 and the AU, and Logic loads the AU
 - [ ] #4 The effects, a saved and reopened project and a bounce work in Logic
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-12-30: ci.yml run 52765364229 on da93134 passed, the job Audio Units and auval too (macos-15-intel, x86_64): five times AU VALIDATION SUCCEEDED.
+<!-- SECTION:NOTES:END -->
